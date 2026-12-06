@@ -92,6 +92,7 @@ int main() {
     //Added to shader classes how a model should look
     Shader ourShader(RESOURCES_DIR "model.vert", RESOURCES_DIR "model.frag");
     //you can load any model type, just ensure you set it up as a model
+        stbi_set_flip_vertically_on_load(true);
     Model ourModel(RESOURCES_DIR "models/backpack/backpack.obj"); // swap for your own model's path
 
     while (!glfwWindowShouldClose(window)) {
