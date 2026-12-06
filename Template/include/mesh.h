@@ -43,33 +43,40 @@ public:
 
     // Binds this mesh's textures to texture units, then draws it.
     // Shader uniforms are named "material.texture_diffuse1", "material.texture_diffuse2",
-    // "material.texture_specular1", etc. — your fragment shader must declare matching
+    // "material.texture_specular1", etc. ï¿½ your fragment shader must declare matching
     // sampler2D uniforms (see model.frag).
+     
     void Draw(Shader& shader)
     {
-        unsigned int diffuseNr = 1;
-        unsigned int specularNr = 1;
+        bool hasDiffuseTexture = false;
 
         for (unsigned int i = 0; i < textures.size(); i++)
         {
-            glActiveTexture(GL_TEXTURE0 + i); // activate texture unit i before binding
+            if (textures[i].type == "texture_diffuse")
+            {
+                glActiveTexture(GL_TEXTURE0);
+                glBindTexture(GL_TEXTURE_2D, textures[i].id);
 
-            std::string number;
-            std::string name = textures[i].type;
-            if (name == "texture_diffuse")
-                number = std::to_string(diffuseNr++);
-            else if (name == "texture_specular")
-                number = std::to_string(specularNr++);
-
-            shader.setInt(("material." + name + number), i);
-            glBindTexture(GL_TEXTURE_2D, textures[i].id);
+                shader.setInt("texture_diffuse1", 0);
+                hasDiffuseTexture = true;
+                break;
+            }
         }
-        glActiveTexture(GL_TEXTURE0); // reset to a sane default for whatever draws next
+
+        shader.setInt("hasTexture", hasDiffuseTexture ? 1 : 0);
 
         glBindVertexArray(VAO);
-        glDrawElements(GL_TRIANGLES, (unsigned int)indices.size(), GL_UNSIGNED_INT, 0);
+        glDrawElements(
+            GL_TRIANGLES,
+            (unsigned int)indices.size(),
+            GL_UNSIGNED_INT,
+            0
+        );
         glBindVertexArray(0);
+
+        glActiveTexture(GL_TEXTURE0);
     }
+
 
 private:
     unsigned int VBO, EBO;

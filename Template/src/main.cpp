@@ -10,7 +10,7 @@
 #include "shader.h"
 #include "model.h"
 
-Camera camera(glm::vec3(0.0f, 0.0f, 3.0f));
+Camera camera(glm::vec3(0.0f, 1.0f, 5.0f));
 bool isMousePressed = false;
 
 //time calculation
@@ -62,7 +62,7 @@ int main() {
     if (!glfwInit()) return -1;
 
     glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 4);
-    glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
+    glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 1);
     glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
 
     const int screenW = 800, screenH = 600;
@@ -92,8 +92,8 @@ int main() {
     //Added to shader classes how a model should look
     Shader ourShader(RESOURCES_DIR "model.vert", RESOURCES_DIR "model.frag");
     //you can load any model type, just ensure you set it up as a model
-        stbi_set_flip_vertically_on_load(true);
-    Model ourModel(RESOURCES_DIR "models/backpack/backpack.obj"); // swap for your own model's path
+        
+    Model ourModel(RESOURCES_DIR "models/batman/source/Batman_WithCape_Done.fbx"); // swap for your own model's path
 
     while (!glfwWindowShouldClose(window)) {
         float currentFrame = (float)glfwGetTime();
@@ -114,11 +114,20 @@ int main() {
         ourShader.setMat4("projection", projection);
         ourShader.setMat4("view", view);
 
-        //to move the model weee
-        glm::mat4 model = glm::mat4(1.0f);
-        model = glm::translate(model, glm::vec3(0.0f, 0.0f, 0.0f));
-        model = glm::scale(model, glm::vec3(1.0f));
-        ourShader.setMat4("model", model);
+       
+                glm::mat4 model = glm::mat4(1.0f);
+
+        // Position
+        model = glm::translate(model, glm::vec3(0.0f, 0.144f, 0.192f));
+
+        // Correct upright orientation
+        model = glm::rotate(model, glm::radians(-90.0f),
+                            glm::vec3(1.0f, 0.0f, 0.0f));
+
+        // Scale
+        model = glm::scale(model, glm::vec3((0.005f)));
+
+        ourShader.setMat4("model", model);   
 
         //drawing the model
         ourModel.Draw(ourShader);
