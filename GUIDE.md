@@ -40,26 +40,28 @@ DMET 502 Project 2 · Deadline **Sat 12 Dec, 11:59 PM**
 
 **Read:** Getting started → [OpenGL](https://learnopengl.com/Getting-started/OpenGL), [Creating a window](https://learnopengl.com/Getting-started/Creating-a-window), [Hello Window](https://learnopengl.com/Getting-started/Hello-Window)
 
-✅ **Done:** the Lab 4 template is copied into this folder as `Template.sln`.
-- The include and lib paths now use `$(ProjectDir)`. The template used `..\Template\...`, which only worked while the folder was named "Template".
-- `assimp-vc143-mt.dll` sits next to the project, so the program finds it when you run it from Visual Studio.
-- Visual Studio's cache and build output are ignored in `.gitignore`.
+✅ **Done:** the Lab 4 template's code is in this folder, built with **CMake + MinGW in VS Code**, using the same layout as your 2D project:
+```
+CMakeLists.txt              builds everything (GLFW + Assimp are downloaded and built from source)
+Template/include/           camera.h, shader.h, mesh.h, model.h + glad, KHR, glm
+Template/lib/               stb_image.h
+Template/src/               main.cpp, glad.c, shaders (.vert/.frag), models/, later textures/, fonts/, audio/
+build/                      CMake output + AsylumHorror.exe (ignored by git)
+```
+- The template's Visual Studio files and `.lib`/`.dll` files were removed: they're MSVC builds that MinGW can't link (same problem your 2D project had with GLFW).
+- `CMakeLists.txt` defines **`RESOURCES_DIR`** = the absolute path of `Template/src/`, the same idea as `CHARACTERS_DIR` in your 2D project, so files load no matter where the `.exe` runs from. Load files as `RESOURCES_DIR "model.vert"`.
 
 **What you do:**
-1. Open `Template.sln` in Visual Studio.
-2. Choose **Debug | x64** (the configuration the template is set up for).
-3. Press F5. You should see the backpack and be able to fly around it with WASD while dragging the mouse.
-4. Commit. Commit again after every step: if something breaks the night before the deadline, you can go back to a version that worked.
+1. Open the project folder in VS Code. CMake Tools asks for a kit: pick the **GCC** from MinGW.
+2. Build (the first build takes a few minutes because of Assimp), then run **AsylumHorror**.
+3. Commit. Commit again after every step: if something breaks the night before the deadline, you can go back to a version that worked.
 
-Layout as the project grows (keep the template's flat style):
-```
-main.cpp, camera.h, shader.h, mesh.h, model.h      (template / learnopengl code)
-model.vert/.frag  → becomes your lighting shader in step 5
-hud.vert/.frag, text.vert/.frag, skybox.vert/.frag, screen.vert/.frag   (added in later steps)
-models/exterior/...   models/interior/...   models/player/...
-textures/  skybox/  fonts/  audio/
-```
-Delete `models/backpack` once your own first model loads.
+Where new files go:
+- New `.cpp` files → `Template/src/` (picked up automatically, no CMake change needed).
+- New headers → `Template/include/`.
+- Shaders, models, textures, fonts, sounds → inside `Template/src/` (e.g. `Template/src/models/gate/gate.obj`).
+
+Delete `Template/src/models/backpack` once your own first model loads.
 
 **Template details you'll need later:**
 - The template uses **E** for "move down" and **Q** for "move up". You'll remove both in step 2: E becomes *interact*, and the player shouldn't fly.

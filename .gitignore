@@ -1,11 +1,8 @@
-# Visual Studio cache and build output
+# CMake build output
+build/
+*.exe
+
+# Editor / IDE caches
 .vs/
-x64/
-Debug/
-Release/
-Template/
 *.pdb
 *.ilk
-*.obj.tlog/
-*.tlog
-vcpkg_installed/
