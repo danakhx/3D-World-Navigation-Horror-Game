@@ -1,0 +1,11 @@
+# Visual Studio cache and build output
+.vs/
+x64/
+Debug/
+Release/
+Template/
+*.pdb
+*.ilk
+*.obj.tlog/
+*.tlog
+vcpkg_installed/
