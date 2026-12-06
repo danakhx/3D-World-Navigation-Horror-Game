@@ -88,12 +88,54 @@ private:
                   << maxBounds.y << ", " << maxBounds.z << std::endl;
     }
 
-        void processNode(aiNode* node, const aiScene* scene)
+     
+    void processNode(aiNode* node, const aiScene* scene)
     {
         for (unsigned int i = 0; i < node->mNumMeshes; i++)
         {
             aiMesh* mesh = scene->mMeshes[node->mMeshes[i]];
-            meshes.push_back(processMesh(mesh, scene));
+
+            bool skipMesh = false;
+
+            if (mesh->mMaterialIndex < scene->mNumMaterials)
+            {
+                aiString materialName;
+
+                scene->mMaterials[mesh->mMaterialIndex]->Get(
+                    AI_MATKEY_NAME, materialName
+                );
+
+                std::string name = materialName.C_Str();
+
+                std::transform(
+                    name.begin(), name.end(), name.begin(),
+                    [](unsigned char c) {
+                        return static_cast<char>(std::tolower(c));
+                    }
+                );
+
+                // Hide Wetline because it creates the coloured eye bands.
+                if (name.find("wetline") != std::string::npos)
+                {
+                    skipMesh = true;
+                    std::cout << "HIDING WETLINE: "
+                            << materialName.C_Str() << std::endl;
+                }
+
+                // Hide the untextured lens, which may cover the eyeball.
+                else if (name.find("eyeball_lens") != std::string::npos)
+                {
+                    skipMesh = true;
+                    std::cout << "HIDING EYE LENS: "
+                            << materialName.C_Str() << std::endl;
+                }
+            }
+
+            // Keep the actual eyeball mesh!
+            if (!skipMesh)
+            {
+                meshes.push_back(processMesh(mesh, scene));
+            }
         }
 
         for (unsigned int i = 0; i < node->mNumChildren; i++)
@@ -101,6 +143,7 @@ private:
             processNode(node->mChildren[i], scene);
         }
     }
+
 
     Mesh processMesh(aiMesh* mesh, const aiScene* scene) {
         std::vector<Vertex> vertices;
@@ -153,6 +196,75 @@ private:
             aiString aiMaterialName;
             material->Get(AI_MATKEY_NAME, aiMaterialName);
             const std::string materialName = aiMaterialName.C_Str();
+            if (materialName.find("eyeball") != std::string::npos)
+            {
+                glm::vec3 meshMin(FLT_MAX);
+                glm::vec3 meshMax(-FLT_MAX);
+
+                for (unsigned int i = 0; i < mesh->mNumVertices; i++)
+                {
+                    glm::vec3 p(
+                        mesh->mVertices[i].x,
+                        mesh->mVertices[i].y,
+                        mesh->mVertices[i].z
+                    );
+
+                    meshMin = glm::min(meshMin, p);
+                    meshMax = glm::max(meshMax, p);
+                }
+
+                std::cout << "\n===== EYEBALL MESH SIZE =====" << std::endl;
+                std::cout << "Mesh name: " << mesh->mName.C_Str() << std::endl;
+
+                std::cout << "Minimum: "
+                        << meshMin.x << ", "
+                        << meshMin.y << ", "
+                        << meshMin.z << std::endl;
+
+                std::cout << "Maximum: "
+                        << meshMax.x << ", "
+                        << meshMax.y << ", "
+                        << meshMax.z << std::endl;
+
+                std::cout << "Dimensions: "
+                        << meshMax.x - meshMin.x << ", "
+                        << meshMax.y - meshMin.y << ", "
+                        << meshMax.z - meshMin.z << std::endl;
+
+                std::cout << "Vertices: " << mesh->mNumVertices << std::endl;
+            }
+            // Diagnose eyeball texture coordinates
+            if (materialName.find("eyeball") != std::string::npos)
+            {
+                std::cout << "\n===== EYE UV DIAGNOSTIC =====" << std::endl;
+                std::cout << "Material: " << materialName << std::endl;
+                std::cout << "Mesh: " << mesh->mName.C_Str() << std::endl;
+                std::cout << "Vertices: " << mesh->mNumVertices << std::endl;
+
+                if (mesh->mTextureCoords[0])
+                {
+                    glm::vec2 uvMin(FLT_MAX);
+                    glm::vec2 uvMax(-FLT_MAX);
+
+                    for (unsigned int i = 0; i < mesh->mNumVertices; i++)
+                    {
+                        glm::vec2 uv(
+                            mesh->mTextureCoords[0][i].x,
+                            mesh->mTextureCoords[0][i].y
+                        );
+
+                        uvMin = glm::min(uvMin, uv);
+                        uvMax = glm::max(uvMax, uv);
+                    }
+
+                    std::cout << "U range: " << uvMin.x << " to " << uvMax.x << std::endl;
+                    std::cout << "V range: " << uvMin.y << " to " << uvMax.y << std::endl;
+                }
+                else
+                {
+                    std::cout << "NO UV COORDINATES!" << std::endl;
+                }
+            }
 
             // First try PBR base-colour, then traditional diffuse.
             std::vector<Texture> diffuseMaps = loadMaterialTextures(
@@ -173,6 +285,14 @@ private:
             // Match only known *_D colour maps; never use *_N, *_R, *_M, or mask maps here.
             if (diffuseMaps.empty()) {
                 std::string fallbackFile;
+                if (materialName == "Batman_BM3_V2_eyeball_MAT_INST")
+                {
+                    fallbackFile = "Batman_BM3_V2_Eye_High_D2.png";
+                }
+                else if (materialName.find("Cape") != std::string::npos)
+                {
+                    fallbackFile = "Batman_BM3_V2_Cape_D.png";
+                }
 
                 if (materialName.find("Cape") != std::string::npos)
                     fallbackFile = "Batman_BM3_V2_Cape_D.png";
