@@ -1,1 +1,0 @@
-//kol haga lel scene how it looks w lighting w keda w objects
