@@ -1,472 +1,488 @@
 #ifndef MODEL_H
 #define MODEL_H
 
-#include <algorithm>
 #include <glad/glad.h>
 #include <glm/glm.hpp>
-#include <cfloat>
-#include <assimp/Importer.hpp>
-#include <assimp/scene.h>
-#include <assimp/postprocess.h>
+#include <glm/gtc/matrix_inverse.hpp>
 
-// stb_image implementation must be defined in exactly one translation unit.
+#include <assimp/Importer.hpp>
+#include <assimp/material.h>
+#include <assimp/postprocess.h>
+#include <assimp/scene.h>
+
+#include <algorithm>
+#include <cctype>
+#include <cfloat>
+#include <cmath>
+#include <filesystem>
+#include <iostream>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+// stb_image implementation is defined in this header because the project
+// currently has a single C++ translation unit (main.cpp).
 #define STB_IMAGE_IMPLEMENTATION
 #include "stb_image.h"
 
 #include "mesh.h"
 #include "shader.h"
 
-#include <string>
-#include <vector>
-#include <iostream>
-#include <cstring>
+struct BoneInfo
+{
+    glm::mat4 offset{1.0f};
+};
 
-unsigned int TextureFromFile(const char* path, const std::string& directory);
+struct SkeletonNode
+{
+    std::string name;
+    glm::mat4 localTransform{1.0f};
+    std::vector<SkeletonNode> children;
+};
 
-class Model {
+class Model
+{
 public:
-    std::vector<Texture> textures_loaded;
     std::vector<Mesh> meshes;
+    std::unordered_map<std::string, int> boneMapping;
+    std::vector<BoneInfo> boneInfo;
+    SkeletonNode skeletonRoot;
+    glm::mat4 globalInverseTransform{1.0f};
+    glm::vec3 boundsMin{0.0f};
+    glm::vec3 boundsMax{0.0f};
     std::string directory;
+    bool hasBounds = false;
 
-    Model(const std::string& path) {
+    explicit Model(const std::string& path)
+    {
         loadModel(path);
     }
 
-    void Draw(Shader& shader) {
-        for (Mesh& mesh : meshes) {
+    void Draw(Shader& shader)
+    {
+        for (Mesh& mesh : meshes)
             mesh.Draw(shader);
-        }
     }
 
 private:
-    void loadModel(const std::string& path) {
-        Assimp::Importer importer;
+    std::unordered_map<std::string, unsigned int> textureCache;
 
-        const aiScene* scene = importer.ReadFile(
-            path,
-            aiProcess_Triangulate |
-            aiProcess_FlipUVs |
-            aiProcess_GenNormals
+    static std::string ToLower(std::string value)
+    {
+        std::transform(
+            value.begin(), value.end(), value.begin(),
+            [](unsigned char c) { return static_cast<char>(std::tolower(c)); }
+        );
+        return value;
+    }
+
+    static glm::mat4 ToGlm(const aiMatrix4x4& m)
+    {
+        glm::mat4 result(1.0f);
+        result[0][0] = m.a1; result[1][0] = m.a2; result[2][0] = m.a3; result[3][0] = m.a4;
+        result[0][1] = m.b1; result[1][1] = m.b2; result[2][1] = m.b3; result[3][1] = m.b4;
+        result[0][2] = m.c1; result[1][2] = m.c2; result[2][2] = m.c3; result[3][2] = m.c4;
+        result[0][3] = m.d1; result[1][3] = m.d2; result[2][3] = m.d3; result[3][3] = m.d4;
+        return result;
+    }
+
+    static SkeletonNode CopyHierarchy(const aiNode* source)
+    {
+        SkeletonNode result;
+        if (!source)
+            return result;
+
+        result.name = source->mName.C_Str();
+        result.localTransform = ToGlm(source->mTransformation);
+        result.children.reserve(source->mNumChildren);
+        for (unsigned int i = 0; i < source->mNumChildren; ++i)
+            result.children.push_back(CopyHierarchy(source->mChildren[i]));
+        return result;
+    }
+
+    void UpdateBounds(const glm::vec3& p)
+    {
+        if (!hasBounds)
+        {
+            boundsMin = p;
+            boundsMax = p;
+            hasBounds = true;
+            return;
+        }
+        boundsMin = glm::min(boundsMin, p);
+        boundsMax = glm::max(boundsMax, p);
+    }
+
+    static void AddBoneWeight(Vertex& vertex, int boneID, float weight)
+    {
+        if (weight <= 0.0f)
+            return;
+
+        for (int slot = 0; slot < MAX_BONE_INFLUENCE; ++slot)
+        {
+            if (weight > vertex.Weights[slot])
+            {
+                for (int j = MAX_BONE_INFLUENCE - 1; j > slot; --j)
+                {
+                    vertex.Weights[j] = vertex.Weights[j - 1];
+                    vertex.BoneIDs[j] = vertex.BoneIDs[j - 1];
+                }
+                vertex.Weights[slot] = weight;
+                vertex.BoneIDs[slot] = boneID;
+                return;
+            }
+        }
+    }
+
+    std::string ResolveTexturePath(const std::string& sourcePath) const
+    {
+        namespace fs = std::filesystem;
+        fs::path raw(sourcePath);
+        std::vector<fs::path> candidates;
+
+        if (raw.is_absolute())
+            candidates.push_back(raw);
+        else
+        {
+            candidates.push_back(fs::path(directory) / raw);
+            candidates.push_back(fs::path(directory).parent_path() / raw.filename());
+            candidates.push_back(fs::path(directory) / raw.filename());
+        }
+
+        for (const fs::path& candidate : candidates)
+        {
+            std::error_code error;
+            if (fs::exists(candidate, error) && !error)
+                return candidate.lexically_normal().string();
+        }
+        return {};
+    }
+
+    unsigned int LoadTextureFile(const std::string& sourcePath)
+    {
+        namespace fs = std::filesystem;
+        std::string resolved = ResolveTexturePath(sourcePath);
+        if (resolved.empty())
+        {
+            std::cerr << "TEXTURE NOT FOUND: " << sourcePath
+                      << " (searched relative to " << directory << ")" << std::endl;
+            return 0;
+        }
+
+        const auto cached = textureCache.find(resolved);
+        if (cached != textureCache.end())
+            return cached->second;
+
+        int width = 0;
+        int height = 0;
+        int components = 0;
+        unsigned char* pixels = stbi_load(
+            resolved.c_str(), &width, &height, &components, 0
         );
 
-        if (!scene || (scene->mFlags & AI_SCENE_FLAGS_INCOMPLETE) || !scene->mRootNode) {
-            std::cerr << "ERROR::ASSIMP:: " << importer.GetErrorString() << std::endl;
+        if (!pixels)
+        {
+            std::cerr << "IMAGE LOAD FAILED: " << resolved
+                      << " | " << stbi_failure_reason() << std::endl;
+            return 0;
+        }
+
+        GLenum format = GL_RGB;
+        GLint internalFormat = GL_RGB8;
+        if (components == 1) { format = GL_RED; internalFormat = GL_R8; }
+        else if (components == 3) { format = GL_RGB; internalFormat = GL_RGB8; }
+        else if (components == 4) { format = GL_RGBA; internalFormat = GL_RGBA8; }
+        else
+        {
+            stbi_image_free(pixels);
+            std::cerr << "UNSUPPORTED IMAGE COMPONENT COUNT: "
+                      << components << " in " << resolved << std::endl;
+            return 0;
+        }
+
+        unsigned int textureID = 0;
+        glGenTextures(1, &textureID);
+        glBindTexture(GL_TEXTURE_2D, textureID);
+        glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+        glTexImage2D(
+            GL_TEXTURE_2D, 0, internalFormat,
+            width, height, 0, format, GL_UNSIGNED_BYTE, pixels
+        );
+        glGenerateMipmap(GL_TEXTURE_2D);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        glBindTexture(GL_TEXTURE_2D, 0);
+        stbi_image_free(pixels);
+
+        textureCache[resolved] = textureID;
+        std::cout << "TEXTURE LOADED: " << resolved
+                  << " (" << width << "x" << height << ")" << std::endl;
+        return textureID;
+    }
+
+    std::vector<Texture> LoadMaterialTextures(
+        aiMaterial* material,
+        aiTextureType type,
+        const std::string& semantic
+    )
+    {
+        std::vector<Texture> result;
+        if (!material)
+            return result;
+
+        for (unsigned int i = 0; i < material->GetTextureCount(type); ++i)
+        {
+            aiString texturePath;
+            if (material->GetTexture(type, i, &texturePath) != AI_SUCCESS)
+                continue;
+
+            Texture texture;
+            texture.id = LoadTextureFile(texturePath.C_Str());
+            texture.type = semantic;
+            texture.path = texturePath.C_Str();
+            if (texture.id != 0)
+                result.push_back(texture);
+        }
+        return result;
+    }
+
+    Texture LoadFallbackTexture(const std::string& filename, const std::string& semantic)
+    {
+        Texture texture;
+        texture.id = LoadTextureFile(filename);
+        texture.type = semantic;
+        texture.path = filename;
+        return texture;
+    }
+
+    void loadModel(const std::string& path)
+    {
+        Assimp::Importer importer;
+        const unsigned int flags =
+            aiProcess_Triangulate |
+            aiProcess_GenSmoothNormals |
+            aiProcess_LimitBoneWeights |
+            aiProcess_FlipUVs |
+            aiProcess_ValidateDataStructure;
+
+        const aiScene* scene = importer.ReadFile(path, flags);
+        if (!scene || !scene->mRootNode || (scene->mFlags & AI_SCENE_FLAGS_INCOMPLETE))
+        {
+            std::cerr << "MODEL IMPORT FAILED: " << path << "\n"
+                      << importer.GetErrorString() << std::endl;
             return;
         }
 
-        const std::size_t slash = path.find_last_of("/\\");
-        directory = (slash == std::string::npos) ? "." : path.substr(0, slash);
+        directory = std::filesystem::path(path).parent_path().string();
+        skeletonRoot = CopyHierarchy(scene->mRootNode);
+        globalInverseTransform = glm::inverse(ToGlm(scene->mRootNode->mTransformation));
 
-        std::cout << "ASSIMP LOADED SUCCESSFULLY!" << std::endl;
-        std::cout << "Number of meshes: " << scene->mNumMeshes << std::endl;
+        std::cout << "\n========== BATMAN MODEL IMPORT =========="
+                  << "\nFile: " << path
+                  << "\nMeshes in scene: " << scene->mNumMeshes
+                  << "\nAnimations in scene: " << scene->mNumAnimations
+                  << std::endl;
 
-        // Process every mesh, including the head and both eye meshes.
-        processNode(scene->mRootNode, scene);
+        ProcessNode(scene->mRootNode, scene);
 
-        // Diagnostic model bounds (in the imported mesh coordinate system).
-        glm::vec3 minBounds(FLT_MAX);
-        glm::vec3 maxBounds(-FLT_MAX);
-
-        for (unsigned int i = 0; i < scene->mNumMeshes; ++i) {
-            const aiMesh* mesh = scene->mMeshes[i];
-            for (unsigned int j = 0; j < mesh->mNumVertices; ++j) {
-                const glm::vec3 p(
-                    mesh->mVertices[j].x,
-                    mesh->mVertices[j].y,
-                    mesh->mVertices[j].z
-                );
-                minBounds = glm::min(minBounds, p);
-                maxBounds = glm::max(maxBounds, p);
-            }
+        if (hasBounds)
+        {
+            const glm::vec3 size = boundsMax - boundsMin;
+            std::cout << "Loaded draw meshes: " << meshes.size()
+                      << "\nWeighted bones: " << boneInfo.size()
+                      << "\nRaw vertex bounds min: " << boundsMin.x << ", "
+                      << boundsMin.y << ", " << boundsMin.z
+                      << "\nRaw vertex bounds max: " << boundsMax.x << ", "
+                      << boundsMax.y << ", " << boundsMax.z
+                      << "\nRaw dimensions: " << size.x << ", "
+                      << size.y << ", " << size.z
+                      << std::endl;
         }
 
-        std::cout << "Meshes processed: " << meshes.size() << std::endl;
-        std::cout << "Model minimum: " << minBounds.x << ", "
-                  << minBounds.y << ", " << minBounds.z << std::endl;
-        std::cout << "Model maximum: " << maxBounds.x << ", "
-                  << maxBounds.y << ", " << maxBounds.z << std::endl;
+        std::cout << "========== END MODEL IMPORT ==========\n" << std::endl;
     }
 
-     
-    void processNode(aiNode* node, const aiScene* scene)
+    void ProcessNode(aiNode* node, const aiScene* scene)
     {
-        for (unsigned int i = 0; i < node->mNumMeshes; i++)
+        for (unsigned int i = 0; i < node->mNumMeshes; ++i)
         {
-            aiMesh* mesh = scene->mMeshes[node->mMeshes[i]];
-
-            bool skipMesh = false;
-
-            if (mesh->mMaterialIndex < scene->mNumMaterials)
-            {
-                aiString materialName;
-
-                scene->mMaterials[mesh->mMaterialIndex]->Get(
-                    AI_MATKEY_NAME, materialName
-                );
-
-                std::string name = materialName.C_Str();
-
-                std::transform(
-                    name.begin(), name.end(), name.begin(),
-                    [](unsigned char c) {
-                        return static_cast<char>(std::tolower(c));
-                    }
-                );
-
-                // Hide Wetline because it creates the coloured eye bands.
-                if (name.find("wetline") != std::string::npos)
-                {
-                    skipMesh = true;
-                    std::cout << "HIDING WETLINE: "
-                            << materialName.C_Str() << std::endl;
-                }
-
-                // Hide the untextured lens, which may cover the eyeball.
-                else if (name.find("eyeball_lens") != std::string::npos)
-                {
-                    skipMesh = true;
-                    std::cout << "HIDING EYE LENS: "
-                            << materialName.C_Str() << std::endl;
-                }
-            }
-
-            // Keep the actual eyeball mesh!
-            if (!skipMesh)
-            {
-                meshes.push_back(processMesh(mesh, scene));
-            }
+            const unsigned int meshIndex = node->mMeshes[i];
+            if (meshIndex >= scene->mNumMeshes)
+                continue;
+            meshes.push_back(ProcessMesh(scene->mMeshes[meshIndex], scene));
         }
 
-        for (unsigned int i = 0; i < node->mNumChildren; i++)
-        {
-            processNode(node->mChildren[i], scene);
-        }
+        for (unsigned int i = 0; i < node->mNumChildren; ++i)
+            ProcessNode(node->mChildren[i], scene);
     }
 
-
-    Mesh processMesh(aiMesh* mesh, const aiScene* scene) {
-        std::vector<Vertex> vertices;
+    Mesh ProcessMesh(aiMesh* mesh, const aiScene* scene)
+    {
+        std::vector<Vertex> vertices(mesh->mNumVertices);
         std::vector<unsigned int> indices;
         std::vector<Texture> textures;
+        glm::vec3 materialColor(0.045f, 0.05f, 0.06f);
+        float emissiveStrength = 0.9f;
 
-        // 1. Load vertex data.
-        for (unsigned int i = 0; i < mesh->mNumVertices; ++i) {
-            Vertex vertex;
+        for (unsigned int i = 0; i < mesh->mNumVertices; ++i)
+        {
+            Vertex& vertex = vertices[i];
+            const aiVector3D& p = mesh->mVertices[i];
+            vertex.Position = glm::vec3(p.x, p.y, p.z);
+            UpdateBounds(vertex.Position);
 
-            vertex.Position = glm::vec3(
-                mesh->mVertices[i].x,
-                mesh->mVertices[i].y,
-                mesh->mVertices[i].z
-            );
-
-            if (mesh->HasNormals()) {
-                vertex.Normal = glm::vec3(
-                    mesh->mNormals[i].x,
-                    mesh->mNormals[i].y,
-                    mesh->mNormals[i].z
-                );
-            } else {
+            if (mesh->HasNormals())
+            {
+                const aiVector3D& n = mesh->mNormals[i];
+                vertex.Normal = glm::normalize(glm::vec3(n.x, n.y, n.z));
+            }
+            else
                 vertex.Normal = glm::vec3(0.0f, 1.0f, 0.0f);
-            }
 
-            if (mesh->mTextureCoords[0]) {
-                vertex.TexCoords = glm::vec2(
-                    mesh->mTextureCoords[0][i].x,
-                    mesh->mTextureCoords[0][i].y
-                );
-            } else {
-                vertex.TexCoords = glm::vec2(0.0f, 0.0f);
-            }
-
-            vertices.push_back(vertex);
-        }
-
-        // 2. Load face indices.
-        for (unsigned int i = 0; i < mesh->mNumFaces; ++i) {
-            const aiFace& face = mesh->mFaces[i];
-            for (unsigned int j = 0; j < face.mNumIndices; ++j) {
-                indices.push_back(face.mIndices[j]);
+            if (mesh->HasTextureCoords(0))
+            {
+                const aiVector3D& uv = mesh->mTextureCoords[0][i];
+                vertex.TexCoords = glm::vec2(uv.x, uv.y);
             }
         }
 
-        // 3. Load material textures.
-        if (mesh->mMaterialIndex < scene->mNumMaterials) {
-            aiMaterial* material = scene->mMaterials[mesh->mMaterialIndex];
-            aiString aiMaterialName;
-            material->Get(AI_MATKEY_NAME, aiMaterialName);
-            const std::string materialName = aiMaterialName.C_Str();
-            if (materialName.find("eyeball") != std::string::npos)
+        // Build a single consistent ID for each named bone across the whole FBX.
+        for (unsigned int boneIndex = 0; boneIndex < mesh->mNumBones; ++boneIndex)
+        {
+            const aiBone* sourceBone = mesh->mBones[boneIndex];
+            const std::string boneName = sourceBone->mName.C_Str();
+            int boneID = -1;
+
+            const auto found = boneMapping.find(boneName);
+            if (found == boneMapping.end())
             {
-                glm::vec3 meshMin(FLT_MAX);
-                glm::vec3 meshMax(-FLT_MAX);
-
-                for (unsigned int i = 0; i < mesh->mNumVertices; i++)
-                {
-                    glm::vec3 p(
-                        mesh->mVertices[i].x,
-                        mesh->mVertices[i].y,
-                        mesh->mVertices[i].z
-                    );
-
-                    meshMin = glm::min(meshMin, p);
-                    meshMax = glm::max(meshMax, p);
-                }
-
-                std::cout << "\n===== EYEBALL MESH SIZE =====" << std::endl;
-                std::cout << "Mesh name: " << mesh->mName.C_Str() << std::endl;
-
-                std::cout << "Minimum: "
-                        << meshMin.x << ", "
-                        << meshMin.y << ", "
-                        << meshMin.z << std::endl;
-
-                std::cout << "Maximum: "
-                        << meshMax.x << ", "
-                        << meshMax.y << ", "
-                        << meshMax.z << std::endl;
-
-                std::cout << "Dimensions: "
-                        << meshMax.x - meshMin.x << ", "
-                        << meshMax.y - meshMin.y << ", "
-                        << meshMax.z - meshMin.z << std::endl;
-
-                std::cout << "Vertices: " << mesh->mNumVertices << std::endl;
+                boneID = static_cast<int>(boneInfo.size());
+                boneMapping[boneName] = boneID;
+                BoneInfo info;
+                info.offset = ToGlm(sourceBone->mOffsetMatrix);
+                boneInfo.push_back(info);
             }
-            // Diagnose eyeball texture coordinates
-            if (materialName.find("eyeball") != std::string::npos)
+            else
             {
-                std::cout << "\n===== EYE UV DIAGNOSTIC =====" << std::endl;
-                std::cout << "Material: " << materialName << std::endl;
-                std::cout << "Mesh: " << mesh->mName.C_Str() << std::endl;
-                std::cout << "Vertices: " << mesh->mNumVertices << std::endl;
-
-                if (mesh->mTextureCoords[0])
-                {
-                    glm::vec2 uvMin(FLT_MAX);
-                    glm::vec2 uvMax(-FLT_MAX);
-
-                    for (unsigned int i = 0; i < mesh->mNumVertices; i++)
-                    {
-                        glm::vec2 uv(
-                            mesh->mTextureCoords[0][i].x,
-                            mesh->mTextureCoords[0][i].y
+                boneID = found->second;
+                // Multiple FBX meshes should use the same bind offset for a shared bone.
+                const glm::mat4 candidate = ToGlm(sourceBone->mOffsetMatrix);
+                float maxDifference = 0.0f;
+                for (int c = 0; c < 4; ++c)
+                    for (int r = 0; r < 4; ++r)
+                        maxDifference = std::max(
+                            maxDifference,
+                            std::abs(candidate[c][r] - boneInfo[boneID].offset[c][r])
                         );
-
-                        uvMin = glm::min(uvMin, uv);
-                        uvMax = glm::max(uvMax, uv);
-                    }
-
-                    std::cout << "U range: " << uvMin.x << " to " << uvMax.x << std::endl;
-                    std::cout << "V range: " << uvMin.y << " to " << uvMax.y << std::endl;
-                }
-                else
-                {
-                    std::cout << "NO UV COORDINATES!" << std::endl;
-                }
+                if (maxDifference > 0.001f)
+                    std::cerr << "WARNING: Different bind offsets for shared bone "
+                              << boneName << "; this asset may need per-mesh bone offsets."
+                              << std::endl;
             }
 
-            // First try PBR base-colour, then traditional diffuse.
-            std::vector<Texture> diffuseMaps = loadMaterialTextures(
-                material,
-                aiTextureType_BASE_COLOR,
-                "texture_diffuse"
-            );
+            for (unsigned int w = 0; w < sourceBone->mNumWeights; ++w)
+            {
+                const aiVertexWeight& weight = sourceBone->mWeights[w];
+                if (weight.mVertexId < vertices.size())
+                    AddBoneWeight(vertices[weight.mVertexId], boneID, weight.mWeight);
+            }
+        }
 
-            if (diffuseMaps.empty()) {
-                diffuseMaps = loadMaterialTextures(
-                    material,
-                    aiTextureType_DIFFUSE,
-                    "texture_diffuse"
+        for (Vertex& vertex : vertices)
+        {
+            const float total = vertex.Weights.x + vertex.Weights.y +
+                                vertex.Weights.z + vertex.Weights.w;
+            if (total > 0.0f)
+                vertex.Weights /= total;
+        }
+
+        for (unsigned int i = 0; i < mesh->mNumFaces; ++i)
+        {
+            const aiFace& face = mesh->mFaces[i];
+            for (unsigned int j = 0; j < face.mNumIndices; ++j)
+                indices.push_back(face.mIndices[j]);
+        }
+
+        if (mesh->mMaterialIndex < scene->mNumMaterials)
+        {
+            aiMaterial* material = scene->mMaterials[mesh->mMaterialIndex];
+            aiString materialNameValue;
+            material->Get(AI_MATKEY_NAME, materialNameValue);
+            const std::string materialName = materialNameValue.C_Str();
+            const std::string lowerName = ToLower(materialName);
+
+            aiColor3D diffuseColor(0.08f, 0.09f, 0.11f);
+            if (material->Get(AI_MATKEY_COLOR_DIFFUSE, diffuseColor) == AI_SUCCESS)
+                materialColor = glm::vec3(diffuseColor.r, diffuseColor.g, diffuseColor.b);
+
+            std::vector<Texture> diffuse = LoadMaterialTextures(
+                material, aiTextureType_BASE_COLOR, "texture_diffuse"
+            );
+            if (diffuse.empty())
+                diffuse = LoadMaterialTextures(
+                    material, aiTextureType_DIFFUSE, "texture_diffuse"
                 );
-            }
 
-            // Some FBX materials do not expose their diffuse map through Assimp.
-            // Match only known *_D colour maps; never use *_N, *_R, *_M, or mask maps here.
-            if (diffuseMaps.empty()) {
-                std::string fallbackFile;
-                if (materialName == "Batman_BM3_V2_eyeball_MAT_INST")
-                {
-                    fallbackFile = "Batman_BM3_V2_Eye_High_D2.png";
-                }
-                else if (materialName.find("Cape") != std::string::npos)
-                {
-                    fallbackFile = "Batman_BM3_V2_Cape_D.png";
-                }
-
-                if (materialName.find("Cape") != std::string::npos)
-                    fallbackFile = "Batman_BM3_V2_Cape_D.png";
-                else if (materialName.find("Wetline") != std::string::npos)
-                    fallbackFile = "Batman_BM3_V2_Wetline_D.png";
-                else if (materialName.find("Leather_1") != std::string::npos)
-                    fallbackFile = "Batman_BM3_V2_Leather_1_D.png";
-                else if (materialName.find("Leather_2") != std::string::npos)
-                    fallbackFile = "Batman_BM3_V2_Leather_2_D.png";
-                else if (materialName.find("Rubber") != std::string::npos)
-                    fallbackFile = "Batman_BM3_V2_Rubber_D.png";
-                else if (materialName.find("NanoSuit") != std::string::npos)
-                    fallbackFile = "Batman_BM3_V2_NanoSuit_D.png";
-                else if (materialName.find("Metal_1") != std::string::npos)
-                    fallbackFile = "Batman_BM3_V2_Metal_1_D.png";
-                else if (materialName.find("Hardleather") != std::string::npos)
-                    fallbackFile = "Batman_BM3_V2_Hardleather_D.png";
-                else if (materialName.find("Belt") != std::string::npos)
-                    fallbackFile = "Batman_BM3_V2_Belt_D.png";
-                else if (materialName.find("Gloves") != std::string::npos)
-                    fallbackFile = "Batman_BM3_V2_Gloves_D.png";
-                // Deliberately do not guess eye textures: the supplied eye images
-                // are special eye maps and need their correct material/UV assignment.
-
-                if (!fallbackFile.empty()) {
-                    Texture texture;
-                    texture.id = TextureFromFile(fallbackFile.c_str(), directory);
-                    texture.type = "texture_diffuse";
-                    texture.path = fallbackFile;
-
-                    if (texture.id != 0) {
-                        diffuseMaps.push_back(texture);
-                        textures_loaded.push_back(texture);
-                        std::cout << "MANUALLY MATCHED: " << materialName
-                                  << " -> " << fallbackFile << std::endl;
-                    }
-                }
-            }
-
-            textures.insert(textures.end(), diffuseMaps.begin(), diffuseMaps.end());
-
-            // Keep conventional specular maps if the FBX provides them.
-            auto specularMaps = loadMaterialTextures(
-                material,
-                aiTextureType_SPECULAR,
-                "texture_specular"
+            std::vector<Texture> emissive = LoadMaterialTextures(
+                material, aiTextureType_EMISSIVE, "texture_emissive"
             );
-            textures.insert(textures.end(), specularMaps.begin(), specularMaps.end());
+
+            // The package supplied with this character contains only the leg
+            // diffuse and emissive images. Reuse them for the body/cap materials
+            // when the FBX's external image reference cannot be resolved.
+            const bool isLegBodyOrCap =
+                lowerName.find("body") != std::string::npos ||
+                lowerName.find("cap") != std::string::npos;
+
+            if (diffuse.empty() && isLegBodyOrCap)
+                diffuse.push_back(LoadFallbackTexture("TimFoxBatman_leg_d.png", "texture_diffuse"));
+
+            if (emissive.empty() && isLegBodyOrCap)
+                emissive.push_back(LoadFallbackTexture("TimFoxBatman_leg_e.png", "texture_emissive"));
+
+            diffuse.erase(
+                std::remove_if(diffuse.begin(), diffuse.end(),
+                    [](const Texture& t) { return t.id == 0; }),
+                diffuse.end()
+            );
+            emissive.erase(
+                std::remove_if(emissive.begin(), emissive.end(),
+                    [](const Texture& t) { return t.id == 0; }),
+                emissive.end()
+            );
+
+            if (!diffuse.empty())
+                materialColor = glm::vec3(1.0f);
+            else if (lowerName.find("gun") != std::string::npos)
+                materialColor = glm::vec3(0.035f, 0.04f, 0.05f);
+            else if (materialColor.r > 0.65f && materialColor.g > 0.65f && materialColor.b > 0.65f)
+                materialColor = glm::vec3(0.045f, 0.05f, 0.06f);
+
+            textures.insert(textures.end(), diffuse.begin(), diffuse.end());
+            textures.insert(textures.end(), emissive.begin(), emissive.end());
+
+            std::cout << "Material: " << materialName
+                      << " | diffuse maps: " << diffuse.size()
+                      << " | emissive maps: " << emissive.size()
+                      << " | vertices: " << mesh->mNumVertices
+                      << " | weighted bones: " << mesh->mNumBones
+                      << std::endl;
+        }
+        else
+        {
+            std::cout << "Mesh without material: " << mesh->mName.C_Str() << std::endl;
         }
 
-        return Mesh(vertices, indices, textures);
-    }
-
-    std::vector<Texture> loadMaterialTextures(
-        aiMaterial* material,
-        aiTextureType type,
-        const std::string& typeName
-    ) {
-        std::vector<Texture> textures;
-
-        for (unsigned int i = 0; i < material->GetTextureCount(type); ++i) {
-            aiString texturePath;
-            if (material->GetTexture(type, i, &texturePath) != AI_SUCCESS) {
-                continue;
-            }
-
-            // Cache key is the normalized source path.
-            std::string cacheKey = texturePath.C_Str();
-            std::replace(cacheKey.begin(), cacheKey.end(), '\\', '/');
-
-            bool alreadyLoaded = false;
-            for (const Texture& loaded : textures_loaded) {
-                std::string loadedPath = loaded.path;
-                std::replace(loadedPath.begin(), loadedPath.end(), '\\', '/');
-                if (loadedPath == cacheKey) {
-                    textures.push_back(loaded);
-                    alreadyLoaded = true;
-                    break;
-                }
-            }
-
-            if (!alreadyLoaded) {
-                Texture texture;
-                texture.id = TextureFromFile(texturePath.C_Str(), directory);
-                texture.type = typeName;
-                texture.path = cacheKey;
-
-                if (texture.id != 0) {
-                    textures.push_back(texture);
-                    textures_loaded.push_back(texture);
-                }
-            }
-        }
-
-        return textures;
+        return Mesh(
+            std::move(vertices),
+            std::move(indices),
+            std::move(textures),
+            materialColor,
+            emissiveStrength
+        );
     }
 };
-
-// Load an image and upload it to an OpenGL texture.
-inline unsigned int TextureFromFile(const char* path, const std::string& directory) {
-    std::string normalizedPath(path ? path : "");
-    std::replace(normalizedPath.begin(), normalizedPath.end(), '\\', '/');
-
-    const std::size_t slash = normalizedPath.find_last_of('/');
-    const std::string filenameOnly = (slash == std::string::npos)
-        ? normalizedPath
-        : normalizedPath.substr(slash + 1);
-
-    // Batman FBX is in models/batman/source; textures are in models/batman/textures.
-    const std::string filename = directory + "/../textures/" + filenameOnly;
-
-    int width = 0;
-    int height = 0;
-    int nrComponents = 0;
-    unsigned char* data = stbi_load(
-        filename.c_str(),
-        &width,
-        &height,
-        &nrComponents,
-        0
-    );
-
-    if (!data) {
-        std::cerr << "TEXTURE FAILED: " << filename << std::endl;
-        return 0;
-    }
-
-    GLenum format = GL_RGB;
-    GLenum internalFormat = GL_RGB;
-
-    if (nrComponents == 1) {
-        format = GL_RED;
-        internalFormat = GL_RED;
-    } else if (nrComponents == 3) {
-        format = GL_RGB;
-        internalFormat = GL_RGB;
-    } else if (nrComponents == 4) {
-        format = GL_RGBA;
-        internalFormat = GL_RGBA;
-    } else {
-        stbi_image_free(data);
-        std::cerr << "UNSUPPORTED TEXTURE FORMAT: " << filename << std::endl;
-        return 0;
-    }
-
-    unsigned int textureID = 0;
-    glGenTextures(1, &textureID);
-    glBindTexture(GL_TEXTURE_2D, textureID);
-    glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-
-    glTexImage2D(
-        GL_TEXTURE_2D,
-        0,
-        internalFormat,
-        width,
-        height,
-        0,
-        format,
-        GL_UNSIGNED_BYTE,
-        data
-    );
-    glGenerateMipmap(GL_TEXTURE_2D);
-
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-
-    stbi_image_free(data);
-
-    std::cout << "TEXTURE LOADED: " << filename
-              << " (" << width << "x" << height << ")" << std::endl;
-
-    return textureID;
-}
 
 #endif // MODEL_H
