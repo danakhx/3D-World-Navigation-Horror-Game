@@ -229,6 +229,7 @@ private:
     double currentTimeSeconds = 0.0;
     std::vector<glm::mat4> finalBoneMatrices;
     unsigned int matchedChannels = 0;
+    float extraHeadYawDegrees = 0.0f;
 
     static void Decompose(
         const glm::mat4& matrix,
@@ -330,6 +331,28 @@ private:
             );
         }
 
+        // Optional cinematic head look layered on top of the clip. This is
+        // intentionally limited to Joker's BakedAnimator; Batman's
+        // BlendedAnimator is not changed. The offset is applied at the head
+        // joint, so the neck/body hierarchy remains intact.
+        if (node.name == "mixamorig:Head" && std::abs(extraHeadYawDegrees) > 0.001f)
+        {
+            glm::vec3 headPosition;
+            glm::vec3 headScale;
+            glm::quat headRotation;
+            Decompose(localTransform, headPosition, headRotation, headScale);
+
+            const float halfAngle = glm::radians(extraHeadYawDegrees) * 0.5f;
+            const glm::quat headYaw(
+                std::cos(halfAngle),
+                0.0f,
+                std::sin(halfAngle),
+                0.0f
+            );
+            headRotation = glm::normalize(headRotation * headYaw);
+            localTransform = Compose(headPosition, headRotation, headScale);
+        }
+
         const glm::mat4 globalTransform = parentGlobal * localTransform;
 
         const auto bone = model.boneMapping.find(node.name);
@@ -387,6 +410,19 @@ public:
     const std::vector<glm::mat4>& GetFinalBoneMatrices() const
     {
         return finalBoneMatrices;
+    }
+
+    // Restart the active Joker clip at its first frame.
+    void Reset()
+    {
+        currentTimeSeconds = 0.0;
+        Update(0.0f);
+    }
+
+    // Small procedural head-look offset used during Joker's close-up.
+    void SetHeadYawDegrees(float degrees)
+    {
+        extraHeadYawDegrees = std::clamp(degrees, -18.0f, 18.0f);
     }
 };
 

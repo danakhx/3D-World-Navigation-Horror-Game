@@ -5,6 +5,7 @@
 #include <cfloat>
 #include <cmath>
 #include <iostream>
+#include <string>
 #include <vector>
 
 #include <glm/glm.hpp>
@@ -181,8 +182,10 @@ int main()
     // Joker character and idle animation.
     const std::string jokerPath =
         RESOURCES_DIR "models/joker/source/Happy Idle.fbx";
+    const std::string jokerAnimationsPath =
+        RESOURCES_DIR "models/joker/animations/";
 
-    JokerCinematic joker(jokerPath);
+    JokerCinematic joker(jokerPath, jokerAnimationsPath);
     const glm::mat4 jokerCharacterTransform =
     joker.IsValid()
         ? BuildCharacterTransform(joker.GetModel())
@@ -223,12 +226,10 @@ int main()
     glBindBuffer(GL_TEXTURE_BUFFER, 0);
     if (joker.IsValid())
     {
-        const auto& jokerMatrices = joker.GetBoneMatrices();
-
-        const GLsizeiptr jokerBufferBytes =
-            static_cast<GLsizeiptr>(
-                jokerMatrices.size() * sizeof(glm::mat4)
-            );
+        const auto& initialJokerMatrices = joker.GetBoneMatrices();
+        const GLsizeiptr jokerBufferBytes = static_cast<GLsizeiptr>(
+            initialJokerMatrices.size() * sizeof(glm::mat4)
+        );
 
         glGenBuffers(1, &jokerBoneBuffer);
         glBindBuffer(GL_TEXTURE_BUFFER, jokerBoneBuffer);
@@ -236,7 +237,7 @@ int main()
         glBufferData(
             GL_TEXTURE_BUFFER,
             jokerBufferBytes,
-            jokerMatrices.data(),
+            initialJokerMatrices.data(),
             GL_DYNAMIC_DRAW
         );
 
@@ -284,12 +285,14 @@ int main()
     float previousFrame = static_cast<float>(glfwGetTime());
     float movementLogTimer = 0.0f;
     const float fieldOfView = glm::radians(45.0f);
+    bool jokerKeyWasDown = false;
 
     std::cout << "\nPLAYER MOVEMENT READY"
               << "\n  W / S: move forward / backward"
               << "\n  A / D: move left / right"
               << "\n  Arrow Left / Right: rotate camera around Batman"
               << "\n  Arrow Up / Down: adjust camera elevation"
+              << "\n  J: zoom to Batman -> attached 180-degree turn -> reveal Joker -> face cut"
               << "\n  Scroll: zoom | ESC: quit"
               << "\n  Movement speed: " << kMoveSpeed << " units/second"
               << "\n  Temporary test bounds: X/Z = +/-" << kWorldLimit
@@ -305,18 +308,28 @@ int main()
         if (glfwGetKey(window, GLFW_KEY_ESCAPE) == GLFW_PRESS)
             glfwSetWindowShouldClose(window, true);
 
-        // Arrow keys rotate the view independently of Batman's body direction.
-        const float cameraTurnRate = glm::radians(100.0f) * deltaTime;
-        const float cameraPitchRate = 75.0f * deltaTime;
-        if (glfwGetKey(window, GLFW_KEY_LEFT) == GLFW_PRESS)
-            cameraYaw -= cameraTurnRate;
-        if (glfwGetKey(window, GLFW_KEY_RIGHT) == GLFW_PRESS)
-            cameraYaw += cameraTurnRate;
-        if (glfwGetKey(window, GLFW_KEY_UP) == GLFW_PRESS)
-            cameraPitchDegrees -= cameraPitchRate;
-        if (glfwGetKey(window, GLFW_KEY_DOWN) == GLFW_PRESS)
-            cameraPitchDegrees += cameraPitchRate;
-        cameraPitchDegrees = std::clamp(cameraPitchDegrees, -12.0f, 58.0f);
+        // Record a single J-key press now, but start the cinematic after the
+        // navigation camera pose has been calculated for this frame. That lets
+        // the opening zoom begin from the exact view already on screen.
+        const bool jokerKeyDown = glfwGetKey(window, GLFW_KEY_J) == GLFW_PRESS;
+        const bool jokerStartRequested = jokerKeyDown && !jokerKeyWasDown;
+        jokerKeyWasDown = jokerKeyDown;
+
+        // Camera orbit controls are disabled while the cinematic owns the camera.
+        if (!joker.LocksPlayer() && !jokerStartRequested)
+        {
+            const float cameraTurnRate = glm::radians(100.0f) * deltaTime;
+            const float cameraPitchRate = 75.0f * deltaTime;
+            if (glfwGetKey(window, GLFW_KEY_LEFT) == GLFW_PRESS)
+                cameraYaw -= cameraTurnRate;
+            if (glfwGetKey(window, GLFW_KEY_RIGHT) == GLFW_PRESS)
+                cameraYaw += cameraTurnRate;
+            if (glfwGetKey(window, GLFW_KEY_UP) == GLFW_PRESS)
+                cameraPitchDegrees -= cameraPitchRate;
+            if (glfwGetKey(window, GLFW_KEY_DOWN) == GLFW_PRESS)
+                cameraPitchDegrees += cameraPitchRate;
+            cameraPitchDegrees = std::clamp(cameraPitchDegrees, -12.0f, 58.0f);
+        }
 
         // Calculate movement relative to the camera's horizontal direction.
         const float cameraCos = std::cos(cameraYaw);
@@ -324,68 +337,97 @@ int main()
         const glm::vec3 cameraForward(cameraSin, 0.0f, cameraCos);
         const glm::vec3 cameraRight(cameraCos, 0.0f, -cameraSin);
 
-        float forwardInput = 0.0f;
-        float strafeInput = 0.0f;
-        if (glfwGetKey(window, GLFW_KEY_W) == GLFW_PRESS) forwardInput += 1.0f;
-        if (glfwGetKey(window, GLFW_KEY_S) == GLFW_PRESS) forwardInput -= 1.0f;
-        if (glfwGetKey(window, GLFW_KEY_D) == GLFW_PRESS) strafeInput += 1.0f;
-        if (glfwGetKey(window, GLFW_KEY_A) == GLFW_PRESS) strafeInput -= 1.0f;
-
-        glm::vec3 moveDirection = cameraForward * forwardInput + cameraRight * strafeInput;
-        const float inputLength = glm::length(moveDirection);
-        const bool movementInput = inputLength > 0.0001f;
         bool isActuallyMoving = false;
-        if (movementInput)
+        if (!joker.LocksPlayer() && !jokerStartRequested)
         {
-            // Normalize so diagonal movement is not faster than straight movement.
-            moveDirection /= inputLength;
+            float forwardInput = 0.0f;
+            float strafeInput = 0.0f;
+            if (glfwGetKey(window, GLFW_KEY_W) == GLFW_PRESS) forwardInput += 1.0f;
+            if (glfwGetKey(window, GLFW_KEY_S) == GLFW_PRESS) forwardInput -= 1.0f;
+            if (glfwGetKey(window, GLFW_KEY_D) == GLFW_PRESS) strafeInput += 1.0f;
+            if (glfwGetKey(window, GLFW_KEY_A) == GLFW_PRESS) strafeInput -= 1.0f;
 
-            const glm::vec3 oldPosition = playerPosition;
-            const glm::vec3 proposedPosition =
-                oldPosition + moveDirection * kMoveSpeed * deltaTime;
-            playerPosition.x = std::clamp(proposedPosition.x, -kWorldLimit, kWorldLimit);
-            playerPosition.z = std::clamp(proposedPosition.z, -kWorldLimit, kWorldLimit);
+            glm::vec3 moveDirection = cameraForward * forwardInput + cameraRight * strafeInput;
+            const float inputLength = glm::length(moveDirection);
+            const bool movementInput = inputLength > 0.0001f;
 
-            // Use the displacement after clamping, so sliding along a boundary
-            // still counts as movement while pushing directly into a wall does not.
-            const glm::vec3 actualDisplacement = playerPosition - oldPosition;
-            const float actualDistance = glm::length(actualDisplacement);
-            isActuallyMoving = actualDistance > 0.00001f;
-
-            if (isActuallyMoving)
+            if (movementInput)
             {
-                const glm::vec3 actualDirection = actualDisplacement / actualDistance;
-                // Turn Batman toward his actual direction of travel. This lets
-                // the forward walk cycle work for W/S/A/D without sideways foot sliding.
-                const float targetYaw = std::atan2(actualDirection.x, actualDirection.z);
-                const float yawDifference = std::remainder(targetYaw - playerYaw, 2.0f * kPi);
-                const float maxYawStep = glm::radians(kTurnSpeed) * deltaTime;
-                playerYaw += std::clamp(yawDifference, -maxYawStep, maxYawStep);
+                // Normalize so diagonal movement is not faster than straight movement.
+                moveDirection /= inputLength;
+
+                const glm::vec3 oldPosition = playerPosition;
+                const glm::vec3 proposedPosition =
+                    oldPosition + moveDirection * kMoveSpeed * deltaTime;
+                playerPosition.x = std::clamp(proposedPosition.x, -kWorldLimit, kWorldLimit);
+                playerPosition.z = std::clamp(proposedPosition.z, -kWorldLimit, kWorldLimit);
+
+                // Use actual displacement after boundary clamping.
+                const glm::vec3 actualDisplacement = playerPosition - oldPosition;
+                const float actualDistance = glm::length(actualDisplacement);
+                isActuallyMoving = actualDistance > 0.00001f;
+
+                if (isActuallyMoving)
+                {
+                    const glm::vec3 actualDirection = actualDisplacement / actualDistance;
+                    const float targetYaw = std::atan2(actualDirection.x, actualDirection.z);
+                    const float yawDifference = std::remainder(targetYaw - playerYaw, 2.0f * kPi);
+                    const float maxYawStep = glm::radians(kTurnSpeed) * deltaTime;
+                    playerYaw += std::clamp(yawDifference, -maxYawStep, maxYawStep);
+                }
             }
         }
 
-        // Only play the walk cycle when Batman is physically moving. Releasing
-        // all movement keys (or pushing against a boundary) blends back to Idle.
-                animator.Update(deltaTime, isActuallyMoving);
+        // If J was pressed, capture the live third-person view as the starting
+        // camera pose. The cinematic will zoom from this exact position, rather
+        // than snapping to a hand-authored camera location.
+        if (jokerStartRequested && joker.IsValid() && !joker.HasStarted())
+        {
+            const glm::vec3 startCameraTarget =
+                playerPosition + glm::vec3(0.0f, 0.92f, 0.0f);
+            const float startPitchRadians = glm::radians(cameraPitchDegrees);
+            const glm::vec3 startCameraPosition =
+                startCameraTarget - cameraForward *
+                    (gCameraDistance * std::cos(startPitchRadians)) +
+                glm::vec3(0.0f, gCameraDistance * std::sin(startPitchRadians), 0.0f);
+
+            joker.Start(
+                playerPosition,
+                playerYaw,
+                startCameraPosition,
+                startCameraTarget,
+                fieldOfView
+            );
+        }
+
+        // The cinematic owns Batman's yaw and camera, but never moves him.
+        // His existing animator therefore stays in Idle rather than walking in place.
+        const bool cinematicWasActive = joker.IsActive();
+        if (joker.IsValid())
+            joker.Update(deltaTime);
+
+        if (cinematicWasActive || joker.IsActive())
+        {
+            playerPosition = joker.GetBatmanPosition();
+            playerYaw = joker.GetBatmanYaw();
+        }
+
+        // Outside the cinematic, preserve Batman's normal walk/idle behaviour.
+        // During the cinematic, movement input is locked so this remains false.
+        animator.Update(deltaTime, isActuallyMoving);
 
         if (joker.IsValid())
         {
-            // Advance Joker's animation and upload this frame's bone matrices.
-            joker.Update(deltaTime);
-
             const auto& jokerMatrices = joker.GetBoneMatrices();
             glBindBuffer(GL_TEXTURE_BUFFER, jokerBoneBuffer);
             glBufferSubData(
                 GL_TEXTURE_BUFFER,
                 0,
-                static_cast<GLsizeiptr>(
-                    jokerMatrices.size() * sizeof(glm::mat4)
-                ),
+                static_cast<GLsizeiptr>(jokerMatrices.size() * sizeof(glm::mat4)),
                 jokerMatrices.data()
             );
             glBindBuffer(GL_TEXTURE_BUFFER, 0);
         }
-        
 
         // The current character test has no imported environment yet, and the
         // third-person camera follows Batman. Log world position occasionally
@@ -424,17 +466,33 @@ int main()
             ? static_cast<float>(framebufferWidth) / static_cast<float>(framebufferHeight)
             : 1.0f;
 
-        // Third-person camera follows behind Batman and looks toward his upper body.
-        const glm::vec3 cameraTarget = playerPosition + glm::vec3(0.0f, 0.92f, 0.0f);
-        const float pitchRadians = glm::radians(cameraPitchDegrees);
-        const glm::vec3 cameraPosition = cameraTarget - cameraForward *
-            (gCameraDistance * std::cos(pitchRadians)) +
-            glm::vec3(0.0f, gCameraDistance * std::sin(pitchRadians), 0.0f);
+        // The cinematic temporarily takes control of the camera. Outside the
+        // sequence, the original third-person follow camera remains unchanged.
+        glm::vec3 cameraPosition;
+        glm::vec3 cameraTarget;
+        float renderFieldOfView = fieldOfView;
+
+        const CinematicCameraPose cinematicCamera = joker.GetCameraPose();
+        if (cinematicCamera.enabled)
+        {
+            cameraPosition = cinematicCamera.position;
+            cameraTarget = cinematicCamera.target;
+            renderFieldOfView = cinematicCamera.fieldOfViewRadians;
+        }
+        else
+        {
+            cameraTarget = playerPosition + glm::vec3(0.0f, 0.92f, 0.0f);
+            const float pitchRadians = glm::radians(cameraPitchDegrees);
+            cameraPosition = cameraTarget - cameraForward *
+                (gCameraDistance * std::cos(pitchRadians)) +
+                glm::vec3(0.0f, gCameraDistance * std::sin(pitchRadians), 0.0f);
+        }
+
         const glm::mat4 view = glm::lookAt(
             cameraPosition, cameraTarget, glm::vec3(0.0f, 1.0f, 0.0f)
         );
         const glm::mat4 projection = glm::perspective(
-            fieldOfView, aspect, 0.05f, 100.0f
+            renderFieldOfView, aspect, 0.05f, 100.0f
         );
 
         const glm::mat4 playerWorldTransform =
@@ -462,36 +520,26 @@ int main()
         glActiveTexture(GL_TEXTURE0);
 
         shader.setMat4("model", finalCharacterTransform);
-        batman.Draw(shader);
+        if (!joker.IsFirstPersonView())
+            batman.Draw(shader);
 
 
-        // Draw Joker using Joker's independent bone matrices.
-        if (joker.IsValid())
+        // Joker is revealed naturally near the end of Batman's turn, then the
+        // camera physically pushes closer to his face. No alpha fade is used.
+        if (joker.IsValid() && joker.ShouldRenderJoker())
         {
-            glm::mat4 jokerTransform(1.0f);
-
-            // Temporary position: 3 units in front of Batman.
-            jokerTransform = glm::translate(
-                jokerTransform,
-                playerPosition + glm::vec3(0.0f, 0.0f, 3.0f)
+            const glm::mat4 jokerTransform = joker.GetJokerWorldTransform(
+                jokerCharacterTransform,
+                playerPosition,
+                playerYaw
             );
-
-            // Face Joker toward Batman.
-            jokerTransform = glm::rotate(
-                jokerTransform,
-                glm::radians(180.0f),
-                glm::vec3(0.0f, 1.0f, 0.0f)
-            );
-
-            jokerTransform = jokerTransform * jokerCharacterTransform;
 
             glActiveTexture(GL_TEXTURE2);
             glBindTexture(GL_TEXTURE_BUFFER, jokerBoneTexture);
             glActiveTexture(GL_TEXTURE0);
 
-            shader.setMat4("model", jokerTransform);
-
             shader.setBool("useSkinning", true);
+            shader.setMat4("model", jokerTransform);
             joker.GetModel().Draw(shader);
         }
 

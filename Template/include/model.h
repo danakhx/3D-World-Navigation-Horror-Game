@@ -137,25 +137,53 @@ private:
     std::string ResolveTexturePath(const std::string& sourcePath) const
     {
         namespace fs = std::filesystem;
-        fs::path raw(sourcePath);
+
+        // Convert Windows path separators to Unix-style separators.
+        // This is necessary when importing FBX files exported on Windows.
+        std::string portablePath = sourcePath;
+
+        std::replace(
+            portablePath.begin(),
+            portablePath.end(),
+            '\\',
+            '/'
+        );
+
+        fs::path raw(portablePath);
+        fs::path modelDirectory(directory);
+
         std::vector<fs::path> candidates;
 
+        // First, try the original path if it is absolute.
         if (raw.is_absolute())
             candidates.push_back(raw);
-        else
-        {
-            candidates.push_back(fs::path(directory) / raw);
-            candidates.push_back(fs::path(directory).parent_path() / raw.filename());
-            candidates.push_back(fs::path(directory) / raw.filename());
-            candidates.push_back( fs::path(directory).parent_path() / "textures" / raw.filename() );
-        }
+
+        // Try the path relative to the model's directory.
+        candidates.push_back(modelDirectory / raw);
+
+        // Try the filename directly beside the FBX.
+        candidates.push_back(modelDirectory / raw.filename());
+
+        // Try the parent directory.
+        candidates.push_back(
+            modelDirectory.parent_path() / raw.filename()
+        );
+
+        // Try a textures subfolder.
+        candidates.push_back(
+            modelDirectory.parent_path() / "textures" / raw.filename()
+        );
 
         for (const fs::path& candidate : candidates)
         {
             std::error_code error;
-            if (fs::exists(candidate, error) && !error)
+
+            if (fs::is_regular_file(candidate, error) && !error)
+            {
                 return candidate.lexically_normal().string();
+            }
         }
+
         return {};
     }
 
@@ -452,8 +480,10 @@ private:
             if (diffuse.empty() && isLegBodyOrCap)
                 diffuse.push_back(LoadFallbackTexture("TimFoxBatman_leg_d.png", "texture_diffuse"));
 
-            if (emissive.empty() && isLegBodyOrCap)
-                emissive.push_back(LoadFallbackTexture("TimFoxBatman_leg_e.png", "texture_emissive"));
+            // Do not assign TimFoxBatman_leg_e.png to body/cap materials.
+            // It is a leg emissive atlas (bright yellow markings), not a cape
+            // or torso map. Only use emissive textures explicitly referenced
+            // by the FBX material; otherwise leave this material non-emissive.
 
             diffuse.erase(
                 std::remove_if(diffuse.begin(), diffuse.end(),
