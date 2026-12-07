@@ -12,6 +12,7 @@
 #include "shader.h"
 #include "model.h"
 #include "animation.h"
+#include "scene.h"
 
 namespace
 {
@@ -175,7 +176,7 @@ int main()
 
     BlendedAnimator animator(batman, standingIdle, walkingAnimation);
     const glm::mat4 characterTransform = BuildCharacterTransform(batman);
-
+    Scene1 scene1;
     // Bone matrices use texture unit 2. Units 0 and 1 are reserved for the
     // diffuse and emissive 2D textures used by each material.
     GLuint boneBuffer = 0;
@@ -226,7 +227,7 @@ int main()
     float cameraPitchDegrees = 14.0f;
     constexpr float kMoveSpeed = 2.4f;      // World units per second.
     constexpr float kTurnSpeed = 540.0f;    // Degrees per second.
-    constexpr float kWorldLimit = 8.0f;     // Temporary test bounds on X/Z.
+    const float kWorldLimit = scene1.worldLimit;     // BOUNDARY EL ARD constexpr yaany value must be known while compiling
     constexpr float kPi = 3.14159265358979323846f;
 
     float previousFrame = static_cast<float>(glfwGetTime());
@@ -376,6 +377,8 @@ int main()
         shader.setMat4("view", view);
         shader.setMat4("projection", projection);
         shader.setVec3("cameraPosition", cameraPosition);
+        scene1.Draw(shader);
+        shader.setMat4("model", finalCharacterTransform); //reset for batman
         shader.setInt("boneMatrices", 2);
         shader.setBool("useSkinning", true);
 
