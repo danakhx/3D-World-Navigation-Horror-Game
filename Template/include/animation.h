@@ -19,6 +19,7 @@
 #include <unordered_map>
 
 #include <assimp/Importer.hpp>
+#include <assimp/config.h>
 #include <assimp/scene.h>
 
 class AnimationClip
@@ -94,6 +95,10 @@ public:
         const std::string& preferredAnimationName = "mixamo.com"
     )
     {
+        // Must match Model::loadModel() so both copies of the same FBX have
+        // compatible node hierarchies and local transform spaces.
+        importer.SetPropertyBool(AI_CONFIG_IMPORT_FBX_PRESERVE_PIVOTS, false);
+
         const unsigned int flags = aiProcess_FlipUVs | aiProcess_LimitBoneWeights;
         scene = importer.ReadFile(path, flags);
         if (!scene || !scene->mRootNode)
@@ -233,6 +238,8 @@ private:
     )
     {
         position = glm::vec3(matrix[3]);
+
+        // Extract the length of each basis column.
         scale.x = glm::length(glm::vec3(matrix[0]));
         scale.y = glm::length(glm::vec3(matrix[1]));
         scale.z = glm::length(glm::vec3(matrix[2]));
@@ -241,6 +248,22 @@ private:
         if (scale.x > 0.000001f) basis[0] = glm::vec3(matrix[0]) / scale.x;
         if (scale.y > 0.000001f) basis[1] = glm::vec3(matrix[1]) / scale.y;
         if (scale.z > 0.000001f) basis[2] = glm::vec3(matrix[2]) / scale.z;
+
+        // FBX nodes can contain a reflection (negative scale). Using only
+        // positive column lengths makes the basis left-handed, which cannot
+        // be represented by a quaternion. Move that sign into one scale axis
+        // before converting the basis to a quaternion.
+        const float handedness = glm::dot(
+            glm::cross(basis[0], basis[1]),
+            basis[2]
+        );
+
+        if (handedness < 0.0f)
+        {
+            scale.x = -scale.x;
+            basis[0] = -basis[0];
+        }
+
         rotation = glm::normalize(glm::quat_cast(basis));
     }
 
@@ -274,7 +297,10 @@ private:
         glm::mat4 localTransform = node.localTransform;
         const aiNodeAnim* channel = clip.FindChannel(node.name);
 
-        if (channel)
+        if (channel &&
+            (channel->mNumPositionKeys > 0 ||
+             channel->mNumRotationKeys > 0 ||
+             channel->mNumScalingKeys > 0))
         {
             glm::vec3 restPosition;
             glm::vec3 restScale;

@@ -6,6 +6,7 @@
 #include <glm/gtc/matrix_inverse.hpp>
 
 #include <assimp/Importer.hpp>
+#include <assimp/config.h>
 #include <assimp/material.h>
 #include <assimp/postprocess.h>
 #include <assimp/scene.h>
@@ -22,7 +23,6 @@
 
 // stb_image implementation is defined in this header because the project
 // currently has a single C++ translation unit (main.cpp).
-#define STB_IMAGE_IMPLEMENTATION
 #include "stb_image.h"
 
 #include "mesh.h"
@@ -147,6 +147,7 @@ private:
             candidates.push_back(fs::path(directory) / raw);
             candidates.push_back(fs::path(directory).parent_path() / raw.filename());
             candidates.push_back(fs::path(directory) / raw.filename());
+            candidates.push_back( fs::path(directory).parent_path() / "textures" / raw.filename() );
         }
 
         for (const fs::path& candidate : candidates)
@@ -260,6 +261,13 @@ private:
     void loadModel(const std::string& path)
     {
         Assimp::Importer importer;
+
+        // Match the animation importer: ask Assimp to evaluate FBX pivot,
+        // pre-rotation and offset components into the node transforms where
+        // possible, rather than preserving them as helper nodes. The model
+        // hierarchy and animation hierarchy must use the same FBX policy.
+        importer.SetPropertyBool(AI_CONFIG_IMPORT_FBX_PRESERVE_PIVOTS, false);
+
         const unsigned int flags =
             aiProcess_Triangulate |
             aiProcess_GenSmoothNormals |
@@ -432,9 +440,14 @@ private:
             // The package supplied with this character contains only the leg
             // diffuse and emissive images. Reuse them for the body/cap materials
             // when the FBX's external image reference cannot be resolved.
+            const bool isBatmanModel =
+            directory.find("batman_legendary") != std::string::npos;
+
             const bool isLegBodyOrCap =
-                lowerName.find("body") != std::string::npos ||
-                lowerName.find("cap") != std::string::npos;
+            isBatmanModel &&
+            (lowerName.find("body") != std::string::npos ||
+            lowerName.find("cap") != std::string::npos);
+                
 
             if (diffuse.empty() && isLegBodyOrCap)
                 diffuse.push_back(LoadFallbackTexture("TimFoxBatman_leg_d.png", "texture_diffuse"));

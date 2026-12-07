@@ -5,6 +5,7 @@
 #include <cfloat>
 #include <cmath>
 #include <iostream>
+#include <vector>
 
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
@@ -12,7 +13,7 @@
 #include "shader.h"
 #include "model.h"
 #include "animation.h"
-
+#include "JokerCinematic.h"
 namespace
 {
     float gCameraDistance = 4.5f;
@@ -175,11 +176,27 @@ int main()
 
     BlendedAnimator animator(batman, standingIdle, walkingAnimation);
     const glm::mat4 characterTransform = BuildCharacterTransform(batman);
+    // Joker character and idle animation.
+    const std::string jokerPath =
+        RESOURCES_DIR "models/joker/source/Happy Idle.fbx";
+
+    JokerCinematic joker(jokerPath);
+    const glm::mat4 jokerCharacterTransform =
+    joker.IsValid()
+        ? BuildCharacterTransform(joker.GetModel())
+        : glm::mat4(1.0f);
+
+    if (!joker.IsValid())
+    {
+        std::cerr << "JOKER SETUP FAILED. Check the FBX import messages above.\n";
+    }
 
     // Bone matrices use texture unit 2. Units 0 and 1 are reserved for the
     // diffuse and emissive 2D textures used by each material.
     GLuint boneBuffer = 0;
     GLuint boneTexture = 0;
+    GLuint jokerBoneBuffer = 0;
+    GLuint jokerBoneTexture = 0;
 
     const auto& initialMatrices = animator.GetFinalBoneMatrices();
     const GLsizeiptr boneBufferBytes = static_cast<GLsizeiptr>(
@@ -201,6 +218,38 @@ int main()
     glTexBuffer(GL_TEXTURE_BUFFER, GL_RGBA32F, boneBuffer);
     glActiveTexture(GL_TEXTURE0);
     glBindBuffer(GL_TEXTURE_BUFFER, 0);
+    if (joker.IsValid())
+    {
+        const auto& jokerMatrices = joker.GetBoneMatrices();
+
+        const GLsizeiptr jokerBufferBytes =
+            static_cast<GLsizeiptr>(
+                jokerMatrices.size() * sizeof(glm::mat4)
+            );
+
+        glGenBuffers(1, &jokerBoneBuffer);
+        glBindBuffer(GL_TEXTURE_BUFFER, jokerBoneBuffer);
+
+        glBufferData(
+            GL_TEXTURE_BUFFER,
+            jokerBufferBytes,
+            jokerMatrices.data(),
+            GL_DYNAMIC_DRAW
+        );
+
+        glGenTextures(1, &jokerBoneTexture);
+        glActiveTexture(GL_TEXTURE2);
+        glBindTexture(GL_TEXTURE_BUFFER, jokerBoneTexture);
+
+        glTexBuffer(
+            GL_TEXTURE_BUFFER,
+            GL_RGBA32F,
+            jokerBoneBuffer
+        );
+
+        glActiveTexture(GL_TEXTURE0);
+        glBindBuffer(GL_TEXTURE_BUFFER, 0);
+    }
 
     shader.use();
     shader.setInt("boneMatrices", 2);
@@ -314,7 +363,26 @@ int main()
 
         // Only play the walk cycle when Batman is physically moving. Releasing
         // all movement keys (or pushing against a boundary) blends back to Idle.
-        animator.Update(deltaTime, isActuallyMoving);
+                animator.Update(deltaTime, isActuallyMoving);
+
+        if (joker.IsValid())
+        {
+            // Advance Joker's animation and upload this frame's bone matrices.
+            joker.Update(deltaTime);
+
+            const auto& jokerMatrices = joker.GetBoneMatrices();
+            glBindBuffer(GL_TEXTURE_BUFFER, jokerBoneBuffer);
+            glBufferSubData(
+                GL_TEXTURE_BUFFER,
+                0,
+                static_cast<GLsizeiptr>(
+                    jokerMatrices.size() * sizeof(glm::mat4)
+                ),
+                jokerMatrices.data()
+            );
+            glBindBuffer(GL_TEXTURE_BUFFER, 0);
+        }
+        
 
         // The current character test has no imported environment yet, and the
         // third-person camera follows Batman. Log world position occasionally
@@ -383,7 +451,44 @@ int main()
         glBindTexture(GL_TEXTURE_BUFFER, boneTexture);
         glActiveTexture(GL_TEXTURE0);
 
+                // Draw Batman using Batman's bone matrices.
+        glActiveTexture(GL_TEXTURE2);
+        glBindTexture(GL_TEXTURE_BUFFER, boneTexture);
+        glActiveTexture(GL_TEXTURE0);
+
+        shader.setMat4("model", finalCharacterTransform);
         batman.Draw(shader);
+
+
+        // Draw Joker using Joker's independent bone matrices.
+        if (joker.IsValid())
+        {
+            glm::mat4 jokerTransform(1.0f);
+
+            // Temporary position: 3 units in front of Batman.
+            jokerTransform = glm::translate(
+                jokerTransform,
+                playerPosition + glm::vec3(0.0f, 0.0f, 3.0f)
+            );
+
+            // Face Joker toward Batman.
+            jokerTransform = glm::rotate(
+                jokerTransform,
+                glm::radians(180.0f),
+                glm::vec3(0.0f, 1.0f, 0.0f)
+            );
+
+            jokerTransform = jokerTransform * jokerCharacterTransform;
+
+            glActiveTexture(GL_TEXTURE2);
+            glBindTexture(GL_TEXTURE_BUFFER, jokerBoneTexture);
+            glActiveTexture(GL_TEXTURE0);
+
+            shader.setMat4("model", jokerTransform);
+
+            shader.setBool("useSkinning", true);
+            joker.GetModel().Draw(shader);
+        }
 
         glfwSwapBuffers(window);
         glfwPollEvents();
@@ -391,6 +496,8 @@ int main()
 
     glDeleteTextures(1, &boneTexture);
     glDeleteBuffers(1, &boneBuffer);
+    glDeleteTextures(1, &jokerBoneTexture);
+    glDeleteBuffers(1, &jokerBoneBuffer);
     glfwDestroyWindow(window);
     glfwTerminate();
     return 0;
