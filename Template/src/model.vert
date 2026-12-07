@@ -15,6 +15,7 @@ uniform mat4 view;
 uniform mat4 projection;
 uniform samplerBuffer boneMatrices;
 uniform bool useSkinning;
+uniform float uvScale;
 
 mat4 getBoneMatrix(int boneID)
 {
@@ -29,7 +30,7 @@ mat4 getBoneMatrix(int boneID)
 
 void main()
 {
-    TexCoords = aTexCoords;
+    TexCoords = aTexCoords * uvScale;
 
     vec4 localPosition = vec4(aPos, 1.0);
     vec3 localNormal = aNormal;

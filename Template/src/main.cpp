@@ -175,6 +175,9 @@ int main()
 
     BlendedAnimator animator(batman, standingIdle, walkingAnimation);
     const glm::mat4 characterTransform = BuildCharacterTransform(batman);
+    //PLACING EL ARD EL BARA
+    Model ground(RESOURCES_DIR "models/outsideground/plane.fbx");
+     const glm::mat4 groundTransform = glm::scale(glm::mat4(1.0f), glm::vec3(0.1f)); //1 unit = 1 meter so scale down from 400 to 40
 
     // Bone matrices use texture unit 2. Units 0 and 1 are reserved for the
     // diffuse and emissive 2D textures used by each material.
@@ -226,7 +229,7 @@ int main()
     float cameraPitchDegrees = 14.0f;
     constexpr float kMoveSpeed = 2.4f;      // World units per second.
     constexpr float kTurnSpeed = 540.0f;    // Degrees per second.
-    constexpr float kWorldLimit = 8.0f;     // Temporary test bounds on X/Z.
+    constexpr float kWorldLimit = 19.0f;     // BOUNDARY SO BATMAN DOESNT WALK OFF EDGE
     constexpr float kPi = 3.14159265358979323846f;
 
     float previousFrame = static_cast<float>(glfwGetTime());
@@ -376,6 +379,13 @@ int main()
         shader.setMat4("view", view);
         shader.setMat4("projection", projection);
         shader.setVec3("cameraPosition", cameraPosition);
+         shader.setBool("useSkinning", false);   // the ground has no bones SO DOESNT BEND
+        shader.setFloat("uvScale", 10.0f);      // repeat the tile image 10 x 10 times COORDINATES ABOVE 1 REPEAT
+        shader.setMat4("model", groundTransform);
+        ground.Draw(shader);
+        // UNDO GROUND SETTINGS
+        shader.setFloat("uvScale", 1.0f);
+        shader.setMat4("model", finalCharacterTransform);
         shader.setInt("boneMatrices", 2);
         shader.setBool("useSkinning", true);
 
