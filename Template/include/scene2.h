@@ -31,7 +31,7 @@ private:
 
     // door1 on the far wall of the side room (room 1), door2 on the back wall of room 2
     RoomDoor door1 = { glm::vec3(5.69f, 0.0f, 1.4f), -90.0f };
-    RoomDoor door2 = { glm::vec3(0.0f, 0.0f, -2.825f), 0.0f };
+    RoomDoor door2 = { glm::vec3(0.0f, 0.0f, -2.97f*2.4f+0.145f), 0.0f }; //SCALED CHANGE 2.4 IF NEED MORE
 
     // a rectangle on the floor
     struct Area { float minX, maxX, minZ, maxZ; };
@@ -39,7 +39,7 @@ private:
     // where batman can walk perimeters and avoiding middle chair
     Area mainPart = { -4.39f, 1.89f, -4.98f, 4.85f };   // big part of room 1
     Area sidePart = { 1.80f, 5.44f, -2.55f, 2.19f };    // the side room of room 1
-    Area room2Area = { -2.05f, 2.05f, -2.57f, 2.57f };  // room 2
+    Area room2Area = { -2.45f*2.4f+0.4f, 2.45f*2.4F -0.4f, -2.97f*2.4f+0.4f, 2.97f*2.4f-0.4f };  // room 2 SCALED
     Area chairArea = { -0.74f, 0.74f, -0.68f, 0.68f };  // chair in the middle of room 2
 
     bool IsIn(const glm::vec3& p, const Area& a) const //to indicate batman mmkn ymshy hena or no only in the allowed areas not thru walls and stuff
@@ -132,8 +132,8 @@ public:
         }
         else
         {
-            cam.x = std::clamp(cam.x, -2.25f, 2.25f);
-            cam.z = std::clamp(cam.z, -2.77f, 2.77f);
+            cam.x = std::clamp(cam.x, -2.45f*2.4f+0.2f, 2.45f*2.4f-0.2f); //SCALING HERE TOO SCALING ROOM SCALE ROOM
+            cam.z = std::clamp(cam.z, -2.97f*2.4f+0.2f, 2.97f*2.4f-0.2f);
             cam.y = std::min(cam.y, 2.95f);
         }
         return cam;
@@ -226,8 +226,17 @@ public:
         shader.setMat4("model", glm::mat4(1.0f)); 
         if (currentRoom == 1)
             room.Draw(shader);
-        else
-            theRoom.Draw(shader);
+         else
+        {
+            glm::mat4 roomScale = glm::scale(glm::mat4(1.0f), glm::vec3(2.4f, 1.0f, 2.4f));
+            shader.setMat4("model", roomScale);
+            theRoom.meshes[0].Draw(shader);   // ceiling
+            theRoom.meshes[1].Draw(shader);   // walls + floor
+            theRoom.meshes[3].Draw(shader);   // light + cable
+            // chair stays normal size in the middle
+            shader.setMat4("model", glm::mat4(1.0f));
+            theRoom.meshes[2].Draw(shader);   // chair
+        }
         DrawDoor(shader, CurrentDoor());
     }
 };
