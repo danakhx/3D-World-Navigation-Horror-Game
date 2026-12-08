@@ -29,6 +29,11 @@ private:
     bool switchOn= false;
     float doorAngle=0.0f;//-90 when opened
     float leverAngle=-90.0f; //0 when on
+    //lever camera change
+    bool switchShotPlaying = false;
+    float switchShotTimer = 0.0f;
+    float switchShotTime = 3.8f;   
+    float doorDelay = 1.2f;
     //cat :3
     Model cat;
     AnimationClip catClip;
@@ -62,7 +67,8 @@ public:
     float buildingFrontZ= 15.35f;      // front wall
 
     glm::vec3 doorSwitchPosition= glm::vec3(-2.4f, 1.7f, 15.3f);
-    float doorSwitchReach= 5.0f;
+    float doorSwitchReach= 2.0f;
+    float doorSwitchViewAngle= 50.0f;   // how far batman can look away from the switch
 
     // cat in front of the building on batman's left
     glm::vec3 catPosition = glm::vec3(5.5f, 0.0f, 13.0f);
@@ -160,14 +166,46 @@ public:
         return prop;
     }
 
-    bool isNearSwitch(const glm::vec3& playerPos)const{
+        bool isNearSwitch(const glm::vec3& playerPos, float playerYaw)const{
         const glm::vec2 toSwitch(doorSwitchPosition.x-playerPos.x, doorSwitchPosition.z-playerPos.z);
-        return playerPos.z>stairsEndZ && playerPos.z<=wallZ && glm::length(toSwitch)<doorSwitchReach;
+        const float distance = glm::length(toSwitch);
+        if(playerPos.z<=stairsEndZ || playerPos.z>wallZ || distance>doorSwitchReach) return false;
+        // batman has to look at the switch
+        const glm::vec2 forward(std::sin(playerYaw), std::cos(playerYaw));
+        return glm::dot(forward, toSwitch/distance) >= std::cos(glm::radians(doorSwitchViewAngle));
     }
 
     void PressSwitch()
     {
+        if (switchShotPlaying)
+            return;                // wait until the shot is over
         switchOn = !switchOn;
+        switchShotPlaying = true;
+        switchShotTimer = 0.0f;
+    }
+
+    bool IsSwitchShotPlaying() const
+    {
+        return switchShotPlaying;
+    }
+
+    // slide to the switch, turn to the door while it opens, slide back to batman
+    void SwitchCamera(glm::vec3& cameraPosition, glm::vec3& cameraTarget) const
+    {
+        const glm::vec3 switchCameraPosition = doorSwitchPosition + glm::vec3(0.3f, 0.1f, -1.0f);
+        const glm::vec3 switchCameraTarget = doorSwitchPosition;
+        const glm::vec3 doorCameraPosition(0.06f, 2.0f, 10.8f);
+        const glm::vec3 doorCameraTarget(0.06f, 1.8f, 15.4f);
+
+        // 0 = looking at the switch, 1 = looking at the door
+        const float toDoor = std::clamp((switchShotTimer - 0.7f) / 0.5f, 0.0f, 1.0f);
+        const glm::vec3 shotPosition = glm::mix(switchCameraPosition, doorCameraPosition, toDoor);
+        const glm::vec3 shotTarget = glm::mix(switchCameraTarget, doorCameraTarget, toDoor);
+
+        // 0 = normal camera, 1 = shot camera 
+        const float blend = std::clamp(std::min(switchShotTimer, switchShotTime - switchShotTimer) / 0.5f, 0.0f, 1.0f);
+        cameraPosition = glm::mix(cameraPosition, shotPosition, blend);
+        cameraTarget = glm::mix(cameraTarget, shotTarget, blend);
     }
 
     bool IsDoorOpen() const
@@ -186,7 +224,17 @@ public:
         const float leverStep= 360.0f*dt;
         const float doorStep= 60.0f*dt;
         leverAngle+=std::clamp(leverTarget-leverAngle, -leverStep, leverStep);
-        doorAngle+=std::clamp(doorTarget-doorAngle, -doorStep, doorStep);
+        
+        // switch shot timer
+        if (switchShotPlaying)
+        {
+            switchShotTimer += dt;
+            if (switchShotTimer >= switchShotTime)
+                switchShotPlaying = false;     // back to normal navigation
+        }
+        // the door only starts moving once the camera is looking at it
+        if (!switchShotPlaying || switchShotTimer >= doorDelay)
+            doorAngle+=std::clamp(doorTarget-doorAngle, -doorStep, doorStep);
         //cat part
         if (catPlaying)
         {
