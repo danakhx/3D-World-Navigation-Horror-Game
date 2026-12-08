@@ -324,7 +324,7 @@ int main()
         jokerKeyWasDown = jokerKeyDown;
 
         // Camera orbit controls are disabled while the cinematic owns the camera.
-        if (!joker.LocksPlayer() && !jokerStartRequested)
+                if (!joker.LocksPlayer() && !jokerStartRequested && !scene1.IsCatPlaying())
         {
             const float cameraTurnRate = glm::radians(100.0f) * deltaTime;
             const float cameraPitchRate = 75.0f * deltaTime;
@@ -424,6 +424,9 @@ int main()
         if (eKeyDown && !eKeyWasDown && currentScene == 1 && scene1.isNearSwitch(playerPosition))
             scene1.PressSwitch();
 
+        if (eKeyDown && !eKeyWasDown && currentScene == 1 && scene1.IsNearCat(playerPosition, playerYaw))
+            scene1.PressCat();
+
         if (eKeyDown && !eKeyWasDown && currentScene == 2)
             scene2.PressE(playerPosition);
 
@@ -520,6 +523,8 @@ int main()
                 glm::vec3(0.0f, gCameraDistance * std::sin(pitchRadians), 0.0f);
             if (currentScene == 2)
               cameraPosition = scene2.ClampCamera(cameraPosition);
+            if (currentScene == 1 && scene1.IsCatPlaying())
+                scene1.CatCamera(cameraPosition, cameraTarget);
         }
 
         const glm::mat4 view = glm::lookAt(
