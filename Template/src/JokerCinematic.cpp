@@ -4,17 +4,7 @@
 #include <cmath>
 #include <iostream>
 #include <string>
-#include <filesystem>
-#include <cerrno>
-#include <cstring>
 
-#if defined(__APPLE__)
-    #include <spawn.h>
-    #include <signal.h>
-    #include <sys/wait.h>
-    #include <unistd.h>
-    extern char** environ;
-#endif
 
 namespace
 {
@@ -43,9 +33,11 @@ const glm::vec3 JokerCinematic::kLookTargetOffsetLocal(0.0f, 1.43f, 3.25f);
 
 JokerCinematic::JokerCinematic(
     const std::string& modelPath,
-    const std::string& animationsDirectory
+    const std::string& animationsDirectory,
+    AudioManager& audioManager
 )
-    : jokerModel(modelPath),
+    : audioManager(audioManager),
+      jokerModel(modelPath),
       idleAnimation(modelPath, "mixamo.com"),
       talkingAnimation(JoinAnimationPath(animationsDirectory, "Talking (1).fbx"), "mixamo.com"),
       yellingAnimation(JoinAnimationPath(animationsDirectory, "Yelling.fbx"), "mixamo.com"),
@@ -694,42 +686,16 @@ void JokerCinematic::StartDialogueAudio()
 
     dialogueAudioStarted = true;
 
-#if defined(__APPLE__)
-    namespace fs = std::filesystem;
-    std::error_code fileError;
-    if (!fs::is_regular_file(dialogueAudioPath, fileError) || fileError)
+    if (!audioManager.PlayDialogue(dialogueAudioPath))
     {
-        std::cerr << "[JOKER AUDIO] MP3 not found: " << dialogueAudioPath
-                  << "\\nPlace JokerDialogue.mp3 beside the Joker animation FBXs.\\n";
+        std::cerr << "[JOKER AUDIO] Could not play: "
+                  << dialogueAudioPath << std::endl;
         dialogueAudioFinished = true;
         return;
     }
 
-    pid_t child = -1;
-    char* args[] = {
-        const_cast<char*>("afplay"),
-        const_cast<char*>(dialogueAudioPath.c_str()),
-        nullptr
-    };
-    const int result = posix_spawnp(
-        &child, "/usr/bin/afplay", nullptr, nullptr, args, environ
-    );
-    if (result != 0)
-    {
-        std::cerr << "[JOKER AUDIO] Could not start afplay: "
-                  << std::strerror(result) << std::endl;
-        dialogueAudioFinished = true;
-        return;
-    }
-
-    audioProcessId = static_cast<int>(child);
-    std::cout << "[JOKER AUDIO] Dialogue playback started with Talking."
+    std::cout << "[JOKER AUDIO] JokerDialogue.mp3 started with Talking."
               << std::endl;
-#else
-    std::cerr << "[JOKER AUDIO] Automatic playback is currently implemented for macOS (afplay)."
-              << std::endl;
-    dialogueAudioFinished = true;
-#endif
 }
 
 void JokerCinematic::StartFollowupAudio()
@@ -739,105 +705,43 @@ void JokerCinematic::StartFollowupAudio()
 
     followupAudioStarted = true;
 
-#if defined(__APPLE__)
-    namespace fs = std::filesystem;
-    std::error_code fileError;
-    if (!fs::is_regular_file(followupAudioPath, fileError) || fileError)
+    if (!audioManager.PlayFollowup(followupAudioPath))
     {
-        std::cerr << "[JOKER AUDIO] Follow-up MP3 not found: "
-                  << followupAudioPath
-                  << "\nPlace extra.mp3 beside JokerDialogue.mp3 and the Joker animation FBXs.\n";
+        std::cerr << "[JOKER AUDIO] Could not play follow-up: "
+                  << followupAudioPath << std::endl;
         followupAudioFinished = true;
         return;
     }
 
-    pid_t child = -1;
-    char* args[] = {
-        const_cast<char*>("afplay"),
-        const_cast<char*>(followupAudioPath.c_str()),
-        nullptr
-    };
-    const int result = posix_spawnp(
-        &child, "/usr/bin/afplay", nullptr, nullptr, args, environ
-    );
-    if (result != 0)
-    {
-        std::cerr << "[JOKER AUDIO] Could not start follow-up afplay: "
-                  << std::strerror(result) << std::endl;
-        followupAudioFinished = true;
-        return;
-    }
-
-    followupAudioProcessId = static_cast<int>(child);
     std::cout << "[JOKER AUDIO] extra.mp3 started after JokerDialogue.mp3 finished."
               << std::endl;
-#else
-    std::cerr << "[JOKER AUDIO] Automatic follow-up playback is currently implemented for macOS (afplay)."
-              << std::endl;
-    followupAudioFinished = true;
-#endif
 }
 
 void JokerCinematic::ReapDialogueAudio()
 {
-#if defined(__APPLE__)
-    if (audioProcessId > 0)
+    if (dialogueAudioStarted && !dialogueAudioFinished &&
+        audioManager.IsDialogueFinished())
     {
-        int status = 0;
-        const pid_t child = static_cast<pid_t>(audioProcessId);
-        const pid_t result = waitpid(child, &status, WNOHANG);
-        if (result == child || (result == -1 && errno == ECHILD))
-        {
-            audioProcessId = -1;
-            dialogueAudioFinished = true;
-            std::cout << "[JOKER AUDIO] Original dialogue finished."
-                      << std::endl;
-        }
+        dialogueAudioFinished = true;
+        std::cout << "[JOKER AUDIO] Original dialogue finished."
+                  << std::endl;
     }
 
-    // Start the extra recording only after afplay has confirmed that the
-    // original dialogue process has naturally exited. This does not gate,
-    // pause, or modify any animation/camera timeline.
     if (dialogueAudioFinished && !followupAudioStarted)
         StartFollowupAudio();
 
-    if (followupAudioProcessId > 0)
+    if (followupAudioStarted && !followupAudioFinished &&
+        audioManager.IsFollowupFinished())
     {
-        int status = 0;
-        const pid_t child = static_cast<pid_t>(followupAudioProcessId);
-        const pid_t result = waitpid(child, &status, WNOHANG);
-        if (result == child || (result == -1 && errno == ECHILD))
-        {
-            followupAudioProcessId = -1;
-            followupAudioFinished = true;
-            std::cout << "[JOKER AUDIO] Follow-up recording finished."
-                      << std::endl;
-        }
+        followupAudioFinished = true;
+        std::cout << "[JOKER AUDIO] Follow-up recording finished."
+                  << std::endl;
     }
-#endif
 }
 
 void JokerCinematic::StopDialogueAudio()
 {
-#if defined(__APPLE__)
-    if (followupAudioProcessId > 0)
-    {
-        const pid_t child = static_cast<pid_t>(followupAudioProcessId);
-        kill(child, SIGTERM);
-        int status = 0;
-        while (waitpid(child, &status, 0) == -1 && errno == EINTR) {}
-        followupAudioProcessId = -1;
-    }
-
-    if (audioProcessId > 0)
-    {
-        const pid_t child = static_cast<pid_t>(audioProcessId);
-        kill(child, SIGTERM);
-        int status = 0;
-        while (waitpid(child, &status, 0) == -1 && errno == EINTR) {}
-        audioProcessId = -1;
-    }
-#endif
+    audioManager.StopAll();
 }
 
 JokerCinematic::~JokerCinematic()
