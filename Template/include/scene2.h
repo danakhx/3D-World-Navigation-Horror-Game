@@ -88,7 +88,13 @@ private:
 public:
     int currentRoom = 1;
     glm::vec3 spawnPosition = glm::vec3(-1.3f, 0.0f, -4.3f);   // coming in from outside
-    float doorReach = 5.0f;                                     // how close to press E
+        float doorReach = 2.0f;                                     // how close to press E
+    float doorViewAngle = 50.0f;                                // how far batman can look away from the door
+
+    // camera shot while a door opens or closes
+    bool doorShotPlaying = false;
+    float doorShotTimer = 0.0f;
+    float doorShotTime = 2.6f;                         
 
     Scene2()
         : room(RESOURCES_DIR "models/main_room/room.obj"),
@@ -133,21 +139,53 @@ public:
         return cam;
     }
 
-    bool IsNearDoor(const glm::vec3& playerPos) const
+        bool IsNearDoor(const glm::vec3& playerPos, float playerYaw) const
     {
-        const glm::vec3 d = playerPos - CurrentDoor().position;
-        return glm::length(glm::vec2(d.x, d.z)) < doorReach;
+        glm::vec3 toDoor = CurrentDoor().position - playerPos;
+        toDoor.y = 0.0f;
+        const float distance = glm::length(toDoor);
+        if (distance > doorReach)
+            return false;
+        // batman has to look at the door
+        const glm::vec3 forward(std::sin(playerYaw), 0.0f, std::cos(playerYaw));
+        return glm::dot(forward, toDoor / distance) >= std::cos(glm::radians(doorViewAngle));
     }
 
     // E to open/close the door of the room batman is in
-    void PressE(const glm::vec3& playerPos)
+    void PressE(const glm::vec3& playerPos, float playerYaw)
     {
-        if (IsNearDoor(playerPos))
-            CurrentDoor().open = !CurrentDoor().open;
+        if (doorShotPlaying || !IsNearDoor(playerPos, playerYaw))
+            return;
+        CurrentDoor().open = !CurrentDoor().open;
+        doorShotPlaying = true;
+        doorShotTimer = 0.0f;
+    }
+
+    bool IsDoorShotPlaying() const
+    {
+        return doorShotPlaying;
+    }
+
+    // camera slides in front of the door, watches it swing, then slides back to batman
+    void DoorCamera(glm::vec3& cameraPosition, glm::vec3& cameraTarget) const
+    {
+        const RoomDoor& door = CurrentDoor();
+        const glm::vec3 shotPosition = door.position + FrontOf(door) * 2.4f + glm::vec3(0.0f, 1.2f, 0.0f);
+        const glm::vec3 shotTarget = door.position + glm::vec3(0.0f, 1.0f, 0.0f);
+
+        // 0 = normal camera, 1 = door camera (0.5 s to slide in, 0.5 s to slide out)
+        const float blend = std::clamp(std::min(doorShotTimer, doorShotTime - doorShotTimer) / 0.5f, 0.0f, 1.0f);
+        cameraPosition = glm::mix(cameraPosition, shotPosition, blend);
+        cameraTarget = glm::mix(cameraTarget, shotTarget, blend);
     }
 
     void Update(float dt)
     {
+        if (doorShotPlaying)
+        {   doorShotTimer += dt;
+            if (doorShotTimer >= doorShotTime)
+                doorShotPlaying = false;                  // back to normal navigation
+        }
         const float step = 60.0f * dt;                    // 90 degrees in 1.5 s
         for (RoomDoor* door : { &door1, &door2 })
         {

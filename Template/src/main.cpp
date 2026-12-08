@@ -295,6 +295,7 @@ int main()
     const float fieldOfView = glm::radians(45.0f);
     bool jokerKeyWasDown = false;
     bool eKeyWasDown = false;
+    bool tKeyWasDown = false;
 
     std::cout << "\nPLAYER MOVEMENT READY"
               << "\n  W / S: move forward / backward"
@@ -322,9 +323,13 @@ int main()
         const bool jokerKeyDown = glfwGetKey(window, GLFW_KEY_J) == GLFW_PRESS;
         const bool jokerStartRequested = jokerKeyDown && !jokerKeyWasDown;
         jokerKeyWasDown = jokerKeyDown;
+        //camera shot is playing?
+        const bool focusShot =
+            (currentScene == 1 && (scene1.IsCatPlaying() || scene1.IsSwitchShotPlaying())) ||
+            (currentScene == 2 && scene2.IsDoorShotPlaying());
 
         // Camera orbit controls are disabled while the cinematic owns the camera.
-                if (!joker.LocksPlayer() && !jokerStartRequested && !scene1.IsCatPlaying())
+                if (!joker.LocksPlayer() && !jokerStartRequested && !focusShot)
         {
             const float cameraTurnRate = glm::radians(100.0f) * deltaTime;
             const float cameraPitchRate = 75.0f * deltaTime;
@@ -421,14 +426,14 @@ int main()
         }
 
         const bool eKeyDown = glfwGetKey(window, GLFW_KEY_E) == GLFW_PRESS;
-        if (eKeyDown && !eKeyWasDown && currentScene == 1 && scene1.isNearSwitch(playerPosition))
+        if (eKeyDown && !eKeyWasDown && currentScene == 1 && scene1.isNearSwitch(playerPosition, playerYaw))
             scene1.PressSwitch();
 
         if (eKeyDown && !eKeyWasDown && currentScene == 1 && scene1.IsNearCat(playerPosition, playerYaw))
             scene1.PressCat();
 
         if (eKeyDown && !eKeyWasDown && currentScene == 2)
-            scene2.PressE(playerPosition);
+            scene2.PressE(playerPosition, playerYaw);
 
         eKeyWasDown = eKeyDown;
 
@@ -446,6 +451,26 @@ int main()
         // walking through a room door inside 
         if (currentScene == 2 && scene2.TryUseDoor(playerPosition, playerYaw))
             cameraYaw = playerYaw;      // camera behind him in the new room
+             const bool tKeyDown = glfwGetKey(window, GLFW_KEY_T) == GLFW_PRESS;
+        if (tKeyDown && !tKeyWasDown && !focusShot && !joker.LocksPlayer())
+        {
+            if (currentScene == 1)
+            {
+                currentScene = 2;
+                scene2.currentRoom = 1;                     // start in the first room
+                playerPosition = scene2.spawnPosition;
+                std::cout << "T -> scene 2 (inside the asylum)\n";
+            }
+            else
+            {
+                currentScene = 1;
+                playerPosition = glm::vec3(0.0f, 0.0f, 0.0f);   // same start as when the game opens
+                std::cout << "T -> scene 1 (outside)\n";
+            }
+            playerYaw = 0.0f;      // face forward
+            cameraYaw = 0.0f;      // camera behind him
+        }
+        tKeyWasDown = tKeyDown;
 
         // Outside the cinematic, preserve Batman's normal walk/idle behaviour.
         // During the cinematic, movement input is locked so this remains false.
@@ -523,8 +548,15 @@ int main()
                 glm::vec3(0.0f, gCameraDistance * std::sin(pitchRadians), 0.0f);
             if (currentScene == 2)
               cameraPosition = scene2.ClampCamera(cameraPosition);
+
             if (currentScene == 1 && scene1.IsCatPlaying())
                 scene1.CatCamera(cameraPosition, cameraTarget);
+
+            if (currentScene == 1 && scene1.IsSwitchShotPlaying())
+                scene1.SwitchCamera(cameraPosition, cameraTarget);
+
+            if (currentScene == 2 && scene2.IsDoorShotPlaying())
+                scene2.DoorCamera(cameraPosition, cameraTarget);
         }
 
         const glm::mat4 view = glm::lookAt(
@@ -564,7 +596,7 @@ int main()
         glActiveTexture(GL_TEXTURE0);
 
         shader.setMat4("model", finalCharacterTransform);
-        if (!joker.IsFirstPersonView())
+        if (!joker.IsFirstPersonView() && !focusShot)
             batman.Draw(shader);
 
 
