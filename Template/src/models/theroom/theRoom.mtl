@@ -1,0 +1,48 @@
+newmtl insulation
+Ka 1 1 1
+Kd 0.800000 0.800000 0.800000
+Ks 0 0 0
+map_Kd ceiling_diffuse.png
+
+newmtl cement
+Ka 1 1 1
+Kd 0.800000 0.800000 0.800000
+Ks 0 0 0
+map_Kd Room_diffuse.png
+
+newmtl chairMat
+Ka 1 1 1
+Kd 0.800000 0.800000 0.800000
+Ks 0 0 0
+map_Kd deskChair_diffuse.png
+
+newmtl lightAndCable_whitePlastic
+Ka 1 1 1
+Kd 0.737969 0.800000 0.569600
+Ks 0 0 0
+
+newmtl theDoor_iron
+Ka 1 1 1
+Kd 0.091200 0.036845 0.051479
+Ks 0 0 0
+
+newmtl theDoor_wood
+Ka 1 1 1
+Kd 0.075200 0.067521 0.008648
+Ks 0 0 0
+
+newmtl theDoor_bolts
+Ka 1 1 1
+Kd 0.194400 0.094239 0.041213
+Ks 0 0 0
+
+newmtl theDoor_frameBits
+Ka 1 1 1
+Kd 0.178400 0.020516 0.020516
+Ks 0 0 0
+
+newmtl theDoor_doorBits
+Ka 1 1 1
+Kd 0.400000 0.369233 0.000000
+Ks 0 0 0
+
