@@ -8,6 +8,7 @@
 
 #include "shader.h"
 #include "model.h"
+#include "animation.h"
 
 // SCENE 1 aka outside the asylum at night (ground, fence, building, plants, etc)
 class Scene1
@@ -28,6 +29,14 @@ private:
     bool switchOn= false;
     float doorAngle=0.0f;//-90 when opened
     float leverAngle=-90.0f; //0 when on
+    //cat :3
+    Model cat;
+    AnimationClip catClip;
+    BakedAnimator catAnimator;
+    GLuint catBoneBuffer = 0;
+    GLuint catBoneTexture = 0;
+    bool catPlaying = false;
+    float catTimer = 0.0f;
 
 public:
     // so batman doesnt walk off edge
@@ -55,6 +64,14 @@ public:
     glm::vec3 doorSwitchPosition= glm::vec3(-2.4f, 1.7f, 15.3f);
     float doorSwitchReach= 5.0f;
 
+    // cat in front of the building on batman's left
+    glm::vec3 catPosition = glm::vec3(5.5f, 0.0f, 13.0f);
+    float catFacing = 180.0f;     // looks forward
+    float catScale = 0.90f;
+    float catReach = 2.0f;        // how close batman has to be
+    float catViewAngle = 45.0f;   // how far batman can look away from her and still press E
+    float catRadius = 0.6f;       // batman cant walk through her
+
     // loading everything in scene1 (outside)
     Scene1()
         : ground(RESOURCES_DIR "models/outsideground/plane.fbx"),
@@ -63,8 +80,22 @@ public:
         doorLeft(RESOURCES_DIR "models/outsidedoor/door_left.obj"),
         doorRight(RESOURCES_DIR "models/outsidedoor/door_right.obj"),
         doorway(RESOURCES_DIR "models/doorway/doorway.obj"),
-        doorSwitch(RESOURCES_DIR "models/doorswitch/Switch.fbx")
+        doorSwitch(RESOURCES_DIR "models/doorswitch/Switch.fbx"),
+        cat(RESOURCES_DIR "models/blackcat/source/BlackCat.fbx"),
+        catClip(RESOURCES_DIR "models/blackcat/animations/CatAnimations.fbx", "LookingAround"),
+        catAnimator(cat, catClip)
     {
+        // the cat's bones get their own buffer (same as batman and the joker in main.cpp)
+        const auto& catBones = catAnimator.GetFinalBoneMatrices();
+        glGenBuffers(1, &catBoneBuffer);
+        glBindBuffer(GL_TEXTURE_BUFFER, catBoneBuffer);
+        glBufferData(GL_TEXTURE_BUFFER, catBones.size() * sizeof(glm::mat4), catBones.data(), GL_DYNAMIC_DRAW);
+        glGenTextures(1, &catBoneTexture);
+        glActiveTexture(GL_TEXTURE2);
+        glBindTexture(GL_TEXTURE_BUFFER, catBoneTexture);
+        glTexBuffer(GL_TEXTURE_BUFFER, GL_RGBA32F, catBoneBuffer);
+        glActiveTexture(GL_TEXTURE0);
+        glBindBuffer(GL_TEXTURE_BUFFER, 0);
         // scale 400 to be 60 units
         groundTransform = glm::scale(glm::mat4(1.0f), glm::vec3(0.15f));
         buildingTransform= glm::mat4(1.0f); //set identity matrix
@@ -92,11 +123,15 @@ public:
 
     // true if batman standing at p would be inside a wall
     bool IsBlocked(const glm::vec3& p) const {
+        // meow
+        if (glm::length(glm::vec2(p.x - catPosition.x, p.z - catPosition.z)) < catRadius)
+            return true;
+        
         const float ax = std::fabs(p.x);   // distance from the middle of the building
         // through the open door: only stop a bit past the scene switch
         if(IsDoorOpen() && ax<=doorHalfWidth && p.z>wallZ)
             return p.z > insideZ+0.5f;
-        // stairs + porch lane: free until the front wall
+        // stairs + porch lane
         if(ax<=porchHalfWidth && p.z>porchFrontZ-playerRadius)
             return p.z > wallZ;
         // stone sides of the stairs
@@ -152,7 +187,19 @@ public:
         const float doorStep= 60.0f*dt;
         leverAngle+=std::clamp(leverTarget-leverAngle, -leverStep, leverStep);
         doorAngle+=std::clamp(doorTarget-doorAngle, -doorStep, doorStep);
+        //cat part
+        if (catPlaying)
+        {
+            catTimer += dt;
+            catAnimator.Update(dt);
+            if (catTimer >= catClip.GetDurationSeconds())
+            {
+                catPlaying = false;
+                catAnimator.Reset();   //stand still again
+            }
+        }
     }
+    
 
     // place a door part: turn it around its hinge, then shrink + face batman
     glm::mat4 DoorPartTransform(const glm::vec3& hinge, float angle) const
@@ -199,6 +246,63 @@ public:
         leverTransform = glm::rotate(leverTransform, glm::radians(leverAngle), glm::vec3(1.0f, 0.0f, 0.0f));
         shader.setMat4("model", leverTransform);
         doorSwitch.meshes[1].Draw(shader);
+        //CAT
+        const auto& catBones = catAnimator.GetFinalBoneMatrices();
+        glBindBuffer(GL_TEXTURE_BUFFER, catBoneBuffer);
+        glBufferSubData(GL_TEXTURE_BUFFER, 0, catBones.size() * sizeof(glm::mat4), catBones.data());
+        glBindBuffer(GL_TEXTURE_BUFFER, 0);
+        glActiveTexture(GL_TEXTURE2);
+        glBindTexture(GL_TEXTURE_BUFFER, catBoneTexture);
+        glActiveTexture(GL_TEXTURE0);
+
+        glm::mat4 catTransform = glm::mat4(1.0f);
+        catTransform = glm::translate(catTransform, catPosition);
+        catTransform = glm::rotate(catTransform, glm::radians(catFacing), glm::vec3(0.0f, 1.0f, 0.0f));
+        catTransform = glm::scale(catTransform, glm::vec3(catScale));
+        shader.setBool("useSkinning", true);
+        shader.setMat4("model", catTransform);
+        cat.Draw(shader);
+        shader.setBool("useSkinning", false);
+    }
+
+    //CAT STUFF
+    bool IsNearCat(const glm::vec3& playerPos, float playerYaw) const
+    {
+        glm::vec3 toCat = catPosition - playerPos;
+        toCat.y = 0.0f;
+        const float distance = glm::length(toCat);
+        if (distance > catReach)
+            return false;
+        const glm::vec3 forward(std::sin(playerYaw), 0.0f, std::cos(playerYaw));   // where batman faces
+        return glm::dot(forward, toCat / distance) >= std::cos(glm::radians(catViewAngle));
+    }
+
+    void PressCat()
+    {
+        if (catPlaying)
+            return;               // already looking around
+        catPlaying = true;
+        catTimer = 0.0f;
+        catAnimator.Reset();      // restart animation
+    }
+
+    bool IsCatPlaying() const
+    {
+        return catPlaying;
+    }
+
+    // camera slides to the cat's face, stays while she looks around, then slides back
+    void CatCamera(glm::vec3& cameraPosition, glm::vec3& cameraTarget) const
+    {
+        const glm::vec3 front(std::sin(glm::radians(catFacing)), 0.0f, std::cos(glm::radians(catFacing)));
+        const glm::vec3 catCameraPosition = catPosition + front * 0.9f + glm::vec3(0.0f, 0.35f, 0.0f);
+        const glm::vec3 catCameraTarget = catPosition + glm::vec3(0.0f, 0.22f, 0.0f);
+
+        // 0 = normal camera, 1 = cat camera 
+        const float timeLeft = static_cast<float>(catClip.GetDurationSeconds()) - catTimer;
+        const float blend = std::clamp(std::min(catTimer, timeLeft) / 0.5f, 0.0f, 1.0f);
+        cameraPosition = glm::mix(cameraPosition, catCameraPosition, blend);
+        cameraTarget = glm::mix(cameraTarget, catCameraTarget, blend);
     }
 };
 
