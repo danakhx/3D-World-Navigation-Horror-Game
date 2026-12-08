@@ -3,6 +3,7 @@
 
 #include "model.h"
 #include "animation.h"
+#include "AudioManager.h"
 
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
@@ -40,6 +41,8 @@ public:
     };
 
 private:
+    AudioManager& audioManager;
+
     Model jokerModel;
     AnimationClip idleAnimation;
     AnimationClip talkingAnimation;
@@ -59,8 +62,6 @@ private:
     bool laughingPerformanceStarted = false;
     std::string dialogueAudioPath;
     std::string followupAudioPath;
-    int audioProcessId = -1;
-    int followupAudioProcessId = -1;
     bool dialogueAudioStarted = false;
     bool dialogueAudioFinished = false;
     bool followupAudioStarted = false;
@@ -252,7 +253,8 @@ private:
 public:
     JokerCinematic(
         const std::string& modelPath,
-        const std::string& animationsDirectory
+        const std::string& animationsDirectory,
+        AudioManager& audioManager
     );
     ~JokerCinematic();
 

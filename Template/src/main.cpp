@@ -7,7 +7,7 @@
 #include <iostream>
 #include <string>
 #include <vector>
-
+#include "AudioManager.h"
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 
@@ -180,13 +180,19 @@ int main()
 
     BlendedAnimator animator(batman, standingIdle, walkingAnimation);
     const glm::mat4 characterTransform = BuildCharacterTransform(batman);
+    AudioManager audioManager;
+    if (!audioManager.Initialize())
+    {
+    std::cout << "Audio will be unavailable." << std::endl;
+    }
     // Joker character and idle animation.
     const std::string jokerPath =
         RESOURCES_DIR "models/joker/source/Happy Idle.fbx";
     const std::string jokerAnimationsPath =
         RESOURCES_DIR "models/joker/animations/";
 
-    JokerCinematic joker(jokerPath, jokerAnimationsPath);
+   
+    JokerCinematic joker(jokerPath, jokerAnimationsPath, audioManager);
     const glm::mat4 jokerCharacterTransform =
     joker.IsValid()
         ? BuildCharacterTransform(joker.GetModel())
@@ -573,12 +579,13 @@ int main()
         glfwSwapBuffers(window);
         glfwPollEvents();
     }
-
+    audioManager.Shutdown();// ashan n2fl sound completely after weve used itt hasab ma ayzeen woohoo
     glDeleteTextures(1, &boneTexture);
     glDeleteBuffers(1, &boneBuffer);
     glDeleteTextures(1, &jokerBoneTexture);
     glDeleteBuffers(1, &jokerBoneBuffer);
     glfwDestroyWindow(window);
+
     glfwTerminate();
     return 0;
 }
