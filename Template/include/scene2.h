@@ -1,52 +1,196 @@
 //HERE WILL BE SCENE 2 EL HWA GOWA EL ASYLUM
-//THEN IF CONDITION FL RENDER LOOP YA EL SCENE DA YA EL TANY
+//room 1 = brick room (main_room), room 2 = theRoom (creepy), a door in each one leads to the other
 
 #ifndef SCENE2_H
 #define SCENE2_H
 
 #include <algorithm>
+#include <cmath>
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 
 #include "shader.h"
 #include "model.h"
 
+struct RoomDoor
+{
+    glm::vec3 position;     // middle of the door on the floor
+    float facing;           // to adjust the door bybos n7yeten hasab el room
+    bool open = false;
+    float angle = 0.0f;     // 0 = closed, 90 = open
+};
+
 class Scene2
 {
 private:
-    Model room;
+    Model room;             // room 1
+    Model theRoom;          // room 2
+    Model doorFrame;
+    Model doorLeaf;
+    Model doorway;          // black rectangle behind the door
+
+    // door1 on the far wall of the side room (room 1), door2 on the back wall of room 2
+    RoomDoor door1 = { glm::vec3(5.69f, 0.0f, 1.4f), -90.0f };
+    RoomDoor door2 = { glm::vec3(0.0f, 0.0f, -2.825f), 0.0f };
+
+    // a rectangle on the floor
+    struct Area { float minX, maxX, minZ, maxZ; };
+
+    // where batman can walk perimeters and avoiding middle chair
+    Area mainPart = { -4.39f, 1.89f, -4.98f, 4.85f };   // big part of room 1
+    Area sidePart = { 1.80f, 5.44f, -2.55f, 2.19f };    // the side room of room 1
+    Area room2Area = { -2.05f, 2.05f, -2.57f, 2.57f };  // room 2
+    Area chairArea = { -0.74f, 0.74f, -0.68f, 0.68f };  // chair in the middle of room 2
+
+    bool IsIn(const glm::vec3& p, const Area& a) const //to indicate batman mmkn ymshy hena or no only in the allowed areas not thru walls and stuff
+    {
+        return p.x >= a.minX && p.x <= a.maxX && p.z >= a.minZ && p.z <= a.maxZ;
+    }
+
+    bool IsWalkable(const glm::vec3& p) const
+    {
+        if (currentRoom == 1)
+            return IsIn(p, mainPart) || IsIn(p, sidePart);
+        return IsIn(p, room2Area) && !IsIn(p, chairArea);
+    }
+
+    RoomDoor& CurrentDoor() { return currentRoom == 1 ? door1 : door2; } //CAN MODIFY FOR PRESSE AND TRYUSEDOOR
+    const RoomDoor& CurrentDoor() const { return currentRoom == 1 ? door1 : door2; } //READ ONLY FOR ISNEARDOOR AND DRAW
+
+    // the way a door looks
+    static glm::vec3 FrontOf(const RoomDoor& door)
+    {
+        return glm::vec3(std::sin(glm::radians(door.facing)), 0.0f, std::cos(glm::radians(door.facing)));
+    }
+
+    void DrawDoor(Shader& shader, const RoomDoor& door)
+    {   //place the door
+        glm::mat4 place = glm::mat4(1.0f);
+        place = glm::translate(place, door.position);
+        place = glm::rotate(place, glm::radians(door.facing), glm::vec3(0.0f, 1.0f, 0.0f));
+        //place frame
+        shader.setMat4("model", place);
+        doorFrame.Draw(shader);
+        //place the void behind the door
+        glm::mat4 dark = glm::translate(place, glm::vec3(0.0f, 0.0f, -0.06f));
+        dark = glm::scale(dark, glm::vec3(0.98f, 2.06f, 1.0f));
+        shader.setMat4("model", dark);
+        doorway.Draw(shader);
+        //moving door leaf
+        const glm::vec3 hinge(0.484f, 0.0f, 0.0f);
+        glm::mat4 leaf = glm::translate(place, hinge);
+        leaf = glm::rotate(leaf, glm::radians(door.angle), glm::vec3(0.0f, 1.0f, 0.0f));
+        leaf = glm::translate(leaf, -hinge);
+        shader.setMat4("model", leaf);
+        doorLeaf.Draw(shader);
+    }
 
 public:
-    float minX = -4.4f, maxX = 1.8f;
-    float minZ = -5.0f, maxZ = 4.85f;
-    float ceilingY = 2.76f;
-    glm::vec3 spawnPosition = glm::vec3(-1.3f, 0.0f, -4.3f);
+    int currentRoom = 1;
+    glm::vec3 spawnPosition = glm::vec3(-1.3f, 0.0f, -4.3f);   // coming in from outside
+    float doorReach = 5.0f;                                     // how close to press E
 
     Scene2()
-        : room(RESOURCES_DIR "models/main_room/room.obj")
+        : room(RESOURCES_DIR "models/main_room/room.obj"),
+          theRoom(RESOURCES_DIR "models/theroom/theRoom.obj"),
+          doorFrame(RESOURCES_DIR "models/roomdoor/door1_frame.obj"),
+          doorLeaf(RESOURCES_DIR "models/roomdoor/door1_leaf.obj"),
+          doorway(RESOURCES_DIR "models/doorway/doorway.obj")
     {
     }
 
-    glm::vec3 ClampMove(glm::vec3 proposed) const
+    glm::vec3 ClampMove(const glm::vec3& oldPos, glm::vec3 prop) const
     {
-        proposed.x = std::clamp(proposed.x, minX, maxX);
-        proposed.z = std::clamp(proposed.z, minZ, maxZ);
-        proposed.y = 0.0f;
-        return proposed;
+        prop.y = 0.0f;
+        if (!IsWalkable(prop))
+        {
+            // hit a wall means slide along the wall
+            const glm::vec3 onlyX(prop.x, 0.0f, oldPos.z);
+            const glm::vec3 onlyZ(oldPos.x, 0.0f, prop.z);
+            if (IsWalkable(onlyX)) prop = onlyX;
+            else if (IsWalkable(onlyZ)) prop = onlyZ;
+            else prop = oldPos;
+        }
+        return prop;
     }
-    glm::vec3 ClampCamera(glm::vec3 cameraPosition) const
+
+    // keep the follow camera inside the walls and under the ceiling
+    glm::vec3 ClampCamera(glm::vec3 cam) const
     {
-        cameraPosition.x = std::clamp(cameraPosition.x, minX - 0.2f, maxX + 0.2f);
-        cameraPosition.z = std::clamp(cameraPosition.z, minZ - 0.2f, maxZ + 0.2f);
-        cameraPosition.y = std::min(cameraPosition.y, ceilingY - 0.2f);
-        return cameraPosition;
+        if (currentRoom == 1)
+        {
+            cam.x = std::clamp(cam.x, -4.59f, 5.64f);
+            if (cam.x > 2.29f) cam.z = std::clamp(cam.z, -2.75f, 2.39f);   // inside the side room
+            else cam.z = std::clamp(cam.z, -5.18f, 5.05f);
+            cam.y = std::min(cam.y, 2.56f);
+        }
+        else
+        {
+            cam.x = std::clamp(cam.x, -2.25f, 2.25f);
+            cam.z = std::clamp(cam.z, -2.77f, 2.77f);
+            cam.y = std::min(cam.y, 2.95f);
+        }
+        return cam;
     }
-     void Draw(Shader& shader)
+
+    bool IsNearDoor(const glm::vec3& playerPos) const
+    {
+        const glm::vec3 d = playerPos - CurrentDoor().position;
+        return glm::length(glm::vec2(d.x, d.z)) < doorReach;
+    }
+
+    // E to open/close the door of the room batman is in
+    void PressE(const glm::vec3& playerPos)
+    {
+        if (IsNearDoor(playerPos))
+            CurrentDoor().open = !CurrentDoor().open;
+    }
+
+    void Update(float dt)
+    {
+        const float step = 60.0f * dt;                    // 90 degrees in 1.5 s
+        for (RoomDoor* door : { &door1, &door2 })
+        {
+            const float target = door->open ? 90.0f : 0.0f;
+            door->angle += std::clamp(target - door->angle, -step, step);
+        }
+    }
+
+    // walking into an open door makes u appear in front of the other room's door
+    bool TryUseDoor(glm::vec3& playerPos, float& playerYaw)
+    {
+        RoomDoor& door = CurrentDoor();
+        if (door.angle < 80.0f)
+            return false;                                 // not open enough
+
+        const glm::vec3 front = FrontOf(door);
+        const glm::vec3 d = playerPos - door.position;
+        const float distanceFromDoor = glm::dot(d, front);                   // how far into the room must be in correct position to tp
+        const float sideways = glm::length(d - front * distanceFromDoor);    // how far from the middle must be at the door msh gambo
+        if (distanceFromDoor > 0.6f || sideways > 0.45f)
+            return false;                                 // not standing in the doorway
+
+        door.open = false;                                // close it behind him
+        door.angle = 0.0f;
+        currentRoom = (currentRoom == 1) ? 2 : 1;
+
+        const RoomDoor& arrive = CurrentDoor();
+        const glm::vec3 arriveFront = FrontOf(arrive);
+        playerPos = arrive.position + arriveFront * 1.0f;                     // in front of the door
+        playerYaw = std::atan2(arriveFront.x, arriveFront.z);                 // looking into the room
+        return true;
+    }
+
+    void Draw(Shader& shader)
     {
         shader.setBool("useSkinning", false);
         shader.setFloat("uvScale", 1.0f);
-        shader.setMat4("model", glm::mat4(1.0f));
-        room.Draw(shader);
+        shader.setMat4("model", glm::mat4(1.0f)); 
+        if (currentRoom == 1)
+            room.Draw(shader);
+        else
+            theRoom.Draw(shader);
+        DrawDoor(shader, CurrentDoor());
     }
 };
 

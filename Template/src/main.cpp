@@ -364,7 +364,7 @@ int main()
                  if (currentScene == 1)
                         playerPosition = scene1.ClampMove(oldPosition, proposedPosition);
                     else
-                        playerPosition = scene2.ClampMove(proposedPosition);
+                        playerPosition = scene2.ClampMove(oldPosition, proposedPosition);
                 const glm::vec3 actualDisplacement = playerPosition - oldPosition;
                 const float actualDistance = glm::length(actualDisplacement);
                 isActuallyMoving = actualDistance > 0.00001f;
@@ -418,9 +418,13 @@ int main()
         if (eKeyDown && !eKeyWasDown && currentScene == 1 && scene1.isNearSwitch(playerPosition))
             scene1.PressSwitch();
 
+        if (eKeyDown && !eKeyWasDown && currentScene == 2)
+            scene2.PressE(playerPosition);
+
         eKeyWasDown = eKeyDown;
 
         scene1.Update(deltaTime); 
+        scene2.Update(deltaTime);
 
         if (currentScene == 1 && scene1.IsInside(playerPosition))
         {
@@ -430,7 +434,9 @@ int main()
             cameraYaw = 0.0f;       // camera behind him
             std::cout << "Entered the asylum -> scene 2\n";
         }
-
+        // walking through a room door inside 
+        if (currentScene == 2 && scene2.TryUseDoor(playerPosition, playerYaw))
+            cameraYaw = playerYaw;      // camera behind him in the new room
 
         // Outside the cinematic, preserve Batman's normal walk/idle behaviour.
         // During the cinematic, movement input is locked so this remains false.
