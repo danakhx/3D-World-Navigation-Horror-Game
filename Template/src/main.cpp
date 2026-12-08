@@ -279,7 +279,6 @@ int main()
     float cameraPitchDegrees = 14.0f;
     constexpr float kMoveSpeed = 2.4f;      // World units per second.
     constexpr float kTurnSpeed = 540.0f;    // Degrees per second.
-    const float kWorldLimit = scene1.worldLimit;     // BOUNDARY EL ARD constexpr yaany value must be known while compiling
     constexpr float kPi = 3.14159265358979323846f;
 
     float previousFrame = static_cast<float>(glfwGetTime());
@@ -295,7 +294,6 @@ int main()
               << "\n  J: zoom to Batman -> attached 180-degree turn -> reveal Joker -> face cut"
               << "\n  Scroll: zoom | ESC: quit"
               << "\n  Movement speed: " << kMoveSpeed << " units/second"
-              << "\n  Temporary test bounds: X/Z = +/-" << kWorldLimit
               << std::endl;
 
     while (!glfwWindowShouldClose(window))
@@ -359,9 +357,8 @@ int main()
                 const glm::vec3 oldPosition = playerPosition;
                 const glm::vec3 proposedPosition =
                     oldPosition + moveDirection * kMoveSpeed * deltaTime;
-                playerPosition.x = std::clamp(proposedPosition.x, -kWorldLimit, kWorldLimit);
-                playerPosition.z = std::clamp(proposedPosition.z, -kWorldLimit, kWorldLimit);
-
+                    playerPosition.x = std::clamp(proposedPosition.x, scene1.minX, scene1.maxX);
+                    playerPosition.z = std::clamp(proposedPosition.z, scene1.minZ, scene1.maxZ);
                 // Use actual displacement after boundary clamping.
                 const glm::vec3 actualDisplacement = playerPosition - oldPosition;
                 const float actualDistance = glm::length(actualDisplacement);
