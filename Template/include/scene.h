@@ -1,27 +1,170 @@
 #ifndef SCENE_H
 #define SCENE_H
 
+#include <algorithm>
+#include <cmath>
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 
 #include "shader.h"
 #include "model.h"
 
-// SCENE 1: outside the asylum at night (ground, fence, building, props)
+// SCENE 1 aka outside the asylum at night (ground, fence, building, plants, etc)
 class Scene1
 {
+private:
+    Model ground;
+    glm::mat4 groundTransform;
+    Model building;
+    glm::mat4 buildingTransform;
+    Model doorFrame;
+    Model doorLeft;
+    Model doorRight;
+    Model doorway;
+    glm::mat4 doorwayTransform;
+    Model doorSwitch;
+    glm::mat4 doorSwitchTransform;
+
+    bool switchOn= false;
+    float doorAngle=0.0f;//-90 when opened
+    float leverAngle=-90.0f; //0 when on
+
 public:
-
-
     // so batman doesnt walk off edge
-    float worldLimit = 19.0f;
+    float minX= -29.0f; //ground is from -30 to 30
+    float maxX= 29.0f;
+    float minZ= -29.0f;
+    float maxZ= 29.0f;
+
+    //everything related to batman walking up the stairs w opening door w keda
+    float porchHalfWidth=3.0f;
+    float stairsStartZ= 11.1f; //first selema
+    float stairsEndZ= 12.3f; //akher selema
+    float porchHeight= 0.5f;
+    float wallZ= 14.95f; //dont walk into wall yaany
+    float doorHalfWidth= 1.2f; //walkable doorway
+    float insideZ= 15.4f; //akhrak before scene switch
+
+    // building walls seen from above (measured from building.obj)
+    float playerRadius= 0.4f;          // how close batman can get to a wall
+    float porchOuterHalfWidth= 3.5f;   // stone sides of the stairs
+    float porchFrontZ= 11.2f;          // front of the stairs
+    float buildingHalfWidth= 9.0f;     // building walls are at x = -9 and x = 9
+    float buildingFrontZ= 15.35f;      // front wall
+
+    glm::vec3 doorSwitchPosition= glm::vec3(-2.4f, 1.7f, 15.3f);
+    float doorSwitchReach= 5.0f;
 
     // loading everything in scene1 (outside)
     Scene1()
-        : ground(RESOURCES_DIR "models/outsideground/plane.fbx")
+        : ground(RESOURCES_DIR "models/outsideground/plane.fbx"),
+        building(RESOURCES_DIR "models/building/building.obj"),
+        doorFrame(RESOURCES_DIR "models/outsidedoor/door_frame.obj"),
+        doorLeft(RESOURCES_DIR "models/outsidedoor/door_left.obj"),
+        doorRight(RESOURCES_DIR "models/outsidedoor/door_right.obj"),
+        doorway(RESOURCES_DIR "models/doorway/doorway.obj"),
+        doorSwitch(RESOURCES_DIR "models/doorswitch/Switch.fbx")
     {
-        // scale 400 to be 40 units
-        groundTransform = glm::scale(glm::mat4(1.0f), glm::vec3(0.1f));
+        // scale 400 to be 60 units
+        groundTransform = glm::scale(glm::mat4(1.0f), glm::vec3(0.15f));
+        buildingTransform= glm::mat4(1.0f); //set identity matrix
+        buildingTransform= glm::translate(buildingTransform, glm::vec3(0.0f,9.42f,20.0f));
+        buildingTransform=glm::rotate(buildingTransform, glm::radians(180.0f), glm::vec3(0.0f,1.0f,0.0f));
+        buildingTransform=glm::scale(buildingTransform, glm::vec3(10.0f));
+
+        doorwayTransform= glm::mat4(1.0f);
+        doorwayTransform= glm::translate(doorwayTransform, glm::vec3(0.06f,0.5f,15.58f));
+        doorwayTransform= glm::scale(doorwayTransform, glm::vec3(3.0f, 2.9f,1.0f));
+
+        doorSwitchTransform= glm::mat4(1.0f);
+        doorSwitchTransform= glm::translate(doorSwitchTransform, doorSwitchPosition);
+        doorSwitchTransform= glm::rotate(doorSwitchTransform, glm::radians(-90.0f), glm::vec3(1.0f,0.0f,0.0f));
+        doorSwitchTransform= glm::scale(doorSwitchTransform, glm::vec3(0.8f));
+    }
+
+    //to walk UP the stairs far2 Z height
+    float groundHeight(float z) const {
+        if(z<= stairsStartZ) return 0.0f; //taht
+        if(z>= stairsEndZ) return porchHeight; //fo2
+        const float t= (z-stairsStartZ)/(stairsEndZ-stairsStartZ); //fl nos
+        return t*porchHeight;
+    }
+
+    // true if batman standing at p would be inside a wall
+    bool IsBlocked(const glm::vec3& p) const {
+        const float ax = std::fabs(p.x);   // distance from the middle of the building
+        // through the open door: only stop a bit past the scene switch
+        if(IsDoorOpen() && ax<=doorHalfWidth && p.z>wallZ)
+            return p.z > insideZ+0.5f;
+        // stairs + porch lane: free until the front wall
+        if(ax<=porchHalfWidth && p.z>porchFrontZ-playerRadius)
+            return p.z > wallZ;
+        // stone sides of the stairs
+        if(ax<porchOuterHalfWidth+playerRadius && p.z>porchFrontZ-playerRadius)
+            return true;
+        // building walls
+        if(ax<buildingHalfWidth+playerRadius && p.z>buildingFrontZ-playerRadius)
+            return true;
+        return false;
+    }
+
+    //for batman movement down and on stairs and thru door
+    glm::vec3 ClampMove(const glm::vec3& oldPos, glm::vec3 prop) const{
+        prop.x=std::clamp(prop.x, minX, maxX);
+        prop.z=std::clamp(prop.z, minZ, maxZ);
+        if(IsBlocked(prop)){
+            // hit a wall: keep only the part of the step that is free (slide along the wall)
+            const glm::vec3 onlyX(prop.x, oldPos.y, oldPos.z);
+            const glm::vec3 onlyZ(oldPos.x, oldPos.y, prop.z);
+            if(!IsBlocked(onlyX)) prop=onlyX;
+            else if(!IsBlocked(onlyZ)) prop=onlyZ;
+            else prop=oldPos;
+        }
+        // stairs/porch height only in the lane, everywhere else the ground
+        prop.y= (std::fabs(prop.x)<=porchHalfWidth) ? groundHeight(prop.z) : 0.0f;
+        return prop;
+    }
+
+    bool isNearSwitch(const glm::vec3& playerPos)const{
+        const glm::vec2 toSwitch(doorSwitchPosition.x-playerPos.x, doorSwitchPosition.z-playerPos.z);
+        return playerPos.z>stairsEndZ && playerPos.z<=wallZ && glm::length(toSwitch)<doorSwitchReach;
+    }
+
+    void PressSwitch()
+    {
+        switchOn = !switchOn;
+    }
+
+    bool IsDoorOpen() const
+    {
+        return doorAngle <= -80.0f;      // open enough to walk through
+    }
+
+    bool IsInside(const glm::vec3& playerPosition) const
+    {
+        return IsDoorOpen() && std::fabs(playerPosition.x) <= doorHalfWidth && playerPosition.z >= insideZ;
+    }
+
+    void Update(float dt){
+        const float leverTarget = switchOn? 0.0f:-90.0f;
+        const float doorTarget= switchOn? -90.0f:0.0f;
+        const float leverStep= 360.0f*dt;
+        const float doorStep= 60.0f*dt;
+        leverAngle+=std::clamp(leverTarget-leverAngle, -leverStep, leverStep);
+        doorAngle+=std::clamp(doorTarget-doorAngle, -doorStep, doorStep);
+    }
+
+    // place a door part: turn it around its hinge, then shrink + face batman
+    glm::mat4 DoorPartTransform(const glm::vec3& hinge, float angle) const
+    {
+        const glm::vec3 doorCenter(0.06f, 0.5f, 15.4f);
+        glm::mat4 t = glm::mat4(1.0f);
+        t = glm::translate(t, hinge);                                              // 4. back to the hinge
+        t = glm::rotate(t, glm::radians(angle), glm::vec3(0.0f, 1.0f, 0.0f));      // 3. swing
+        t = glm::translate(t, doorCenter - hinge);                                 // 2. put door so hinge is at origin
+        t = glm::rotate(t, glm::radians(180.0f), glm::vec3(0.0f, 1.0f, 0.0f));     // 1b. face batman
+        t = glm::scale(t, glm::vec3(0.008f));                                      // 1a. cm -> 3 m wide
+        return t;
     }
 
     // draw every model of this scene
@@ -33,11 +176,30 @@ public:
         ground.Draw(shader);
 
         shader.setFloat("uvScale", 1.0f);       // back to normal for the next model
-    }
+        shader.setMat4("model", buildingTransform);
+        building.Draw(shader);
 
-private:
-    Model ground;
-    glm::mat4 groundTransform;
+        shader.setMat4("model", doorwayTransform);
+        doorway.Draw(shader);
+
+        const glm::vec3 doorCenter(0.06f, 0.5f, 15.4f);
+        const glm::vec3 leftHinge = doorCenter + glm::vec3(1.33f, 0.0f, 0.0f);   // batman's left (+x)
+        const glm::vec3 rightHinge = doorCenter - glm::vec3(1.33f, 0.0f, 0.0f);  // batman's right (-x)
+
+        shader.setMat4("model", DoorPartTransform(doorCenter, 0.0f));            // frame never moves
+        doorFrame.Draw(shader);
+        shader.setMat4("model", DoorPartTransform(leftHinge, doorAngle));        // left half swings one way
+        doorLeft.Draw(shader);
+        shader.setMat4("model", DoorPartTransform(rightHinge, -doorAngle));      // right half the other way
+        doorRight.Draw(shader);
+
+        shader.setMat4("model", doorSwitchTransform);
+        doorSwitch.meshes[0].Draw(shader);
+        glm::mat4 leverTransform = glm::translate(doorSwitchTransform, glm::vec3(0.0688f, -0.0019f, 0.0f));
+        leverTransform = glm::rotate(leverTransform, glm::radians(leverAngle), glm::vec3(1.0f, 0.0f, 0.0f));
+        shader.setMat4("model", leverTransform);
+        doorSwitch.meshes[1].Draw(shader);
+    }
 };
 
 #endif

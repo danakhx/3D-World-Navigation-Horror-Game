@@ -1,0 +1,11 @@
+newmtl door_1
+Ka 1.0 1.0 1.0
+Kd 1.0 1.0 1.0
+Ks 0.0 0.0 0.0
+map_Kd door_door_1_BaseColor.png
+
+newmtl glass_1
+Ka 1.0 1.0 1.0
+Kd 1.0 1.0 1.0
+Ks 0.0 0.0 0.0
+map_Kd door_glass_1_BaseColor.png
