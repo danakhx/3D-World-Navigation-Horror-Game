@@ -333,7 +333,7 @@ int main()
         const float cameraCos = std::cos(cameraYaw);
         const float cameraSin = std::sin(cameraYaw);
         const glm::vec3 cameraForward(cameraSin, 0.0f, cameraCos);
-        const glm::vec3 cameraRight(cameraCos, 0.0f, -cameraSin);
+        const glm::vec3 cameraRight(-cameraCos, 0.0f, cameraSin);
 
         bool isActuallyMoving = false;
         if (!joker.LocksPlayer() && !jokerStartRequested)

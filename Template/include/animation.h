@@ -557,6 +557,7 @@ private:
 
             Decompose(idleLocal, idlePosition, idleRotation, idleScale);
             Decompose(walkLocal, walkPosition, walkRotation, walkScale);
+            if(node.name=="timfoxbatman_1_legendary") walkPosition.z=idlePosition.z;
 
             const glm::vec3 blendedPosition = glm::mix(
                 idlePosition, walkPosition, walkBlend
