@@ -576,6 +576,28 @@ int main()
         shader.setMat4("view", view);
         shader.setMat4("projection", projection);
         shader.setVec3("cameraPosition", cameraPosition);
+        //STREET LIGHTS LIGHTING WILL BE HERE !!!
+        if (currentScene == 1)
+        {
+            shader.setInt("numPointLights", 6);
+            const float r = glm::radians(scene1.streetLampFacing);
+            const glm::vec3 bulbOffset(std::cos(r) * 1.61f, 4.37f, -std::sin(r) * 1.61f); // end of the arm
+            for (int i = 0; i < 6; i++)
+            {
+                const std::string light = "pointLights[" + std::to_string(i) + "]";
+                shader.setVec3(light + ".position", scene1.streetLampPos(i) + bulbOffset);
+                shader.setVec3(light + ".ambient",  glm::vec3(0.05f, 0.04f, 0.02f)); //min brightness
+                shader.setVec3(light + ".diffuse",  glm::vec3(9.0f, 6.75f, 3.6f)); //one side brighter than other
+                shader.setVec3(light + ".specular", glm::vec3(1.0f, 0.75f, 0.4f));
+                shader.setFloat(light + ".constant",  1.0f);
+                shader.setFloat(light + ".linear",    0.35f);
+                shader.setFloat(light + ".quadratic", 0.44f); //3obal ma twsal lel ard
+            }
+        }
+        else
+        {
+            shader.setInt("numPointLights", 0);   // no street lamps inside
+        }
 
         if (currentScene == 1)
             scene1.Draw(shader);

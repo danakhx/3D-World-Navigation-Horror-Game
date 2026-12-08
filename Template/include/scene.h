@@ -43,6 +43,10 @@ private:
     bool catPlaying = false;
     float catTimer = 0.0f;
 
+    //street lamps
+    Model streetLamp;
+    Model streetLampGlow;
+
 public:
     // so batman doesnt walk off edge
     float minX= -29.0f; //ground is from -30 to 30
@@ -78,6 +82,11 @@ public:
     float catViewAngle = 45.0f;   // how far batman can look away from her and still press E
     float catRadius = 0.6f;       // batman cant walk through her
 
+    //street lamps
+    float streetLampSpacing=10.0f;
+    float streetLampFacing= 90.0f;
+    float streetLampRadius=0.3f;
+
     // loading everything in scene1 (outside)
     Scene1()
         : ground(RESOURCES_DIR "models/outsideground/plane.fbx"),
@@ -89,7 +98,9 @@ public:
         doorSwitch(RESOURCES_DIR "models/doorswitch/Switch.fbx"),
         cat(RESOURCES_DIR "models/blackcat/source/BlackCat.fbx"),
         catClip(RESOURCES_DIR "models/blackcat/animations/CatAnimations.fbx", "LookingAround"),
-        catAnimator(cat, catClip)
+        catAnimator(cat, catClip),
+        streetLamp(RESOURCES_DIR "models/streetlamp/streetlamp_body.obj"),
+        streetLampGlow(RESOURCES_DIR "models/streetlamp/streetlamp_glow.obj")
     {
         // the cat's bones get their own buffer (same as batman and the joker in main.cpp)
         const auto& catBones = catAnimator.GetFinalBoneMatrices();
@@ -119,6 +130,11 @@ public:
         doorSwitchTransform= glm::scale(doorSwitchTransform, glm::vec3(0.8f));
     }
 
+    //street lamps POSITION CALCULATION
+    glm::vec3 streetLampPos(int i) const{
+        return glm::vec3(-12.5f + streetLampSpacing*i, 0.0f, 7.0f);
+    }
+
     //to walk UP the stairs far2 Z height
     float groundHeight(float z) const {
         if(z<= stairsStartZ) return 0.0f; //taht
@@ -133,6 +149,11 @@ public:
         if (glm::length(glm::vec2(p.x - catPosition.x, p.z - catPosition.z)) < catRadius)
             return true;
         
+        for(int i=0; i<6; i++){
+            const glm::vec3 lamp= streetLampPos(i);
+            if(glm::length(glm::vec2(p.x-lamp.x, p.z-lamp.z))< streetLampRadius+playerRadius)
+                return true;
+        }
         const float ax = std::fabs(p.x);   // distance from the middle of the building
         // through the open door: only stop a bit past the scene switch
         if(IsDoorOpen() && ax<=doorHalfWidth && p.z>wallZ)
@@ -294,6 +315,20 @@ public:
         leverTransform = glm::rotate(leverTransform, glm::radians(leverAngle), glm::vec3(1.0f, 0.0f, 0.0f));
         shader.setMat4("model", leverTransform);
         doorSwitch.meshes[1].Draw(shader);
+
+        //STREET LAMPS STREET LIGHTS
+        for (int i = 0; i <6; i++)
+        {
+            glm::mat4 lampTransform = glm::mat4(1.0f);
+            lampTransform = glm::translate(lampTransform, streetLampPos(i));
+            lampTransform = glm::rotate(lampTransform, glm::radians(streetLampFacing), glm::vec3(0.0f, 1.0f, 0.0f));
+            shader.setMat4("model", lampTransform);
+            streetLamp.Draw(shader);
+            for (Mesh& mesh : streetLampGlow.meshes)
+                mesh.emissiveStrength = 1.6f;
+            streetLampGlow.Draw(shader);
+        }
+
         //CAT
         const auto& catBones = catAnimator.GetFinalBoneMatrices();
         glBindBuffer(GL_TEXTURE_BUFFER, catBoneBuffer);
