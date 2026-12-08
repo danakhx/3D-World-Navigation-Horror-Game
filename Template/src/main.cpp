@@ -16,6 +16,7 @@
 #include "animation.h"
 #include "JokerCinematic.h"
 #include "scene.h"
+#include "scene2.h"
 
 namespace
 {
@@ -197,6 +198,8 @@ int main()
     }
 
     Scene1 scene1;
+    Scene2 scene2;
+    int currentScene=1;
     // Bone matrices use texture unit 2. Units 0 and 1 are reserved for the
     // diffuse and emissive 2D textures used by each material.
     GLuint boneBuffer = 0;
@@ -285,6 +288,7 @@ int main()
     float movementLogTimer = 0.0f;
     const float fieldOfView = glm::radians(45.0f);
     bool jokerKeyWasDown = false;
+    bool eKeyWasDown = false;
 
     std::cout << "\nPLAYER MOVEMENT READY"
               << "\n  W / S: move forward / backward"
@@ -319,9 +323,9 @@ int main()
             const float cameraTurnRate = glm::radians(100.0f) * deltaTime;
             const float cameraPitchRate = 75.0f * deltaTime;
             if (glfwGetKey(window, GLFW_KEY_LEFT) == GLFW_PRESS)
-                cameraYaw -= cameraTurnRate;
-            if (glfwGetKey(window, GLFW_KEY_RIGHT) == GLFW_PRESS)
                 cameraYaw += cameraTurnRate;
+            if (glfwGetKey(window, GLFW_KEY_RIGHT) == GLFW_PRESS)
+                cameraYaw -= cameraTurnRate;
             if (glfwGetKey(window, GLFW_KEY_UP) == GLFW_PRESS)
                 cameraPitchDegrees -= cameraPitchRate;
             if (glfwGetKey(window, GLFW_KEY_DOWN) == GLFW_PRESS)
@@ -357,9 +361,10 @@ int main()
                 const glm::vec3 oldPosition = playerPosition;
                 const glm::vec3 proposedPosition =
                     oldPosition + moveDirection * kMoveSpeed * deltaTime;
-                    playerPosition.x = std::clamp(proposedPosition.x, scene1.minX, scene1.maxX);
-                    playerPosition.z = std::clamp(proposedPosition.z, scene1.minZ, scene1.maxZ);
-                // Use actual displacement after boundary clamping.
+                 if (currentScene == 1)
+                        playerPosition = scene1.ClampMove(oldPosition, proposedPosition);
+                    else
+                        playerPosition = scene2.ClampMove(proposedPosition);
                 const glm::vec3 actualDisplacement = playerPosition - oldPosition;
                 const float actualDistance = glm::length(actualDisplacement);
                 isActuallyMoving = actualDistance > 0.00001f;
@@ -408,6 +413,24 @@ int main()
             playerPosition = joker.GetBatmanPosition();
             playerYaw = joker.GetBatmanYaw();
         }
+
+        const bool eKeyDown = glfwGetKey(window, GLFW_KEY_E) == GLFW_PRESS;
+        if (eKeyDown && !eKeyWasDown && currentScene == 1 && scene1.isNearSwitch(playerPosition))
+            scene1.PressSwitch();
+
+        eKeyWasDown = eKeyDown;
+
+        scene1.Update(deltaTime); 
+
+        if (currentScene == 1 && scene1.IsInside(playerPosition))
+        {
+            currentScene = 2;
+            playerPosition = scene2.spawnPosition;
+            playerYaw = 0.0f;       // face into the room
+            cameraYaw = 0.0f;       // camera behind him
+            std::cout << "Entered the asylum -> scene 2\n";
+        }
+
 
         // Outside the cinematic, preserve Batman's normal walk/idle behaviour.
         // During the cinematic, movement input is locked so this remains false.
@@ -483,6 +506,8 @@ int main()
             cameraPosition = cameraTarget - cameraForward *
                 (gCameraDistance * std::cos(pitchRadians)) +
                 glm::vec3(0.0f, gCameraDistance * std::sin(pitchRadians), 0.0f);
+            if (currentScene == 2)
+              cameraPosition = scene2.ClampCamera(cameraPosition);
         }
 
         const glm::mat4 view = glm::lookAt(
@@ -502,7 +527,12 @@ int main()
         shader.setMat4("view", view);
         shader.setMat4("projection", projection);
         shader.setVec3("cameraPosition", cameraPosition);
-        scene1.Draw(shader);
+
+        if (currentScene == 1)
+            scene1.Draw(shader);
+        else
+            scene2.Draw(shader);
+        
         shader.setMat4("model", finalCharacterTransform); //reset for batman
         shader.setInt("boneMatrices", 2);
         shader.setBool("useSkinning", true);
