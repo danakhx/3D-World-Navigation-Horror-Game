@@ -1033,8 +1033,10 @@ void JokerCinematic::Update(float deltaTime)
         {
             completed = true;
             active = false;
+            started = false;
+
             std::cout << "\n[JOKER CINEMATIC] Original Batman POV restored. Joker hidden; player control returned."
-                      << std::endl;
+                    << std::endl;
         }
     }
 }
