@@ -44,9 +44,6 @@ uniform int numPointLights;
 
 // Flashlight beam (one spotlight), set by RoomProps::ApplyLight in scene 2
 uniform bool spotLightOn;
-uniform vec3 spotPosition;
-uniform vec3 spotDirection;
-uniform vec3 spotColor;
 uniform float spotCutOff;        // cos of the inner angle
 uniform float spotOuterCutOff;   // cos of the outer angle
 uniform float spotConstant;
@@ -123,20 +120,25 @@ void main()
     for (int i = 0; i < numPointLights; i++)
     lighting += CalcPointLight(pointLights[i], N, WorldPosition, V, albedo);
     if (spotLightOn)
+    {
+        // room 1: the flashlight beam
         lighting += CalcSpotLight(N, WorldPosition, V, albedo);
-    FragColor = vec4(lighting + specular + emission, 1.0);
-     // ana henaaaa: the spotlight cone
-    vec3 toSpot = spotPosition - WorldPosition;
-    float spotDistance = max(length(toSpot), 0.001);
-    vec3 spotL = toSpot / spotDistance;
+    }
+    else
+    {
+        // ana henaaaa: the spotlight cone (outside + room 2)
+        vec3 toSpot = spotPosition - WorldPosition;
+        float spotDistance = max(length(toSpot), 0.001);
+        vec3 spotL = toSpot / spotDistance;
 
-    float cone = dot(-spotL, normalize(spotDirection));
-    float edge = smoothstep(spotOuter, spotInner, cone);
+        float cone = dot(-spotL, normalize(spotDirection));
+        float edge = smoothstep(spotOuter, spotInner, cone);
 
-    float attenuation = 1.0 /
-        (1.0 + 0.12 * spotDistance + 0.08 * spotDistance * spotDistance);
+        float attenuation = 1.0 /
+            (1.0 + 0.12 * spotDistance + 0.08 * spotDistance * spotDistance);
 
-    float spotDiffuse = max(dot(N, spotL), 0.0);
-    lighting += albedo * spotColor * spotDiffuse * edge * attenuation;
+        float spotDiffuse = max(dot(N, spotL), 0.0);
+        lighting += albedo * spotColor * spotDiffuse * edge * attenuation;
+    }
     FragColor = vec4((lighting + specular + emission) * lightIntensity, 1.0);
 }

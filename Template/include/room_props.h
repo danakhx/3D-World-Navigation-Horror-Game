@@ -207,7 +207,10 @@ public:
         flames[frame]->Draw(shader);
 
         // ---- flashlight: lying on the floor, button pressed in, lens glowing while it is on ----
-        const glm::mat4 flashPlace = FlashlightMatrix();
+        glm::mat4 flashPlace = FlashlightMatrix();
+        // the flashlight floats during horror zeyadet ta2keed
+        if (horrorOn)
+            flashPlace = glm::translate(glm::mat4(1.0f), glm::vec3(0.0f, 0.12f + std::sin(horrorTime * 1.5f) * 0.06f, 0.0f)) * flashPlace;
         shader.setMat4("model", flashPlace);
         flashlightBody->Draw(shader);
         const float buttonTicks = flashlightOn ? 17.0f : 0.0f;          // frame 17 = button held down
@@ -220,16 +223,6 @@ public:
             flashlightLens->Draw(shader);
         }
     }
-        DrawOne(shader, table, tablePos, tableYaw, 1.0f);
-        DrawOne(shader, candle, candlePos, candleYaw, 1.0f);
-// the flashlight floats during horror zeyadet ta2keed
-        glm::vec3 flashlightPosition = flashlightPos;
-
-        if (horrorOn)
-            flashlightPosition.y += 0.12f + std::sin(horrorTime * 1.5f) * 0.06f;
-
-        DrawOne(shader, flashlight, flashlightPosition, flashlightYaw, 1.0f);
-        }
 
     // true if the point is inside the table (used by Scene2::IsWalkable)
     bool Blocks(const glm::vec3& p) const
