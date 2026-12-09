@@ -49,6 +49,13 @@ vec3 CalcPointLight(PointLight light, vec3 normal, vec3 fragPos, vec3 viewDir, v
 
 void main()
 {
+    if (useClipPlane)
+    {
+        float signedDistance = dot(WorldPosition, clipPlaneNormal) + clipPlaneOffset;
+        if (signedDistance < 0.0)
+            discard;
+    }
+
     vec3 albedo = materialColor;
     if (hasDiffuseTexture)
         albedo *= texture(texture_diffuse1, TexCoords).rgb;
