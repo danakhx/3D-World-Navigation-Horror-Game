@@ -11,6 +11,7 @@
 
 #include "shader.h"
 #include "model.h"
+#include "room_props.h"
 
 struct RoomDoor
 {
@@ -28,6 +29,7 @@ private:
     Model doorFrame;
     Model doorLeaf;
     Model doorway;          // black rectangle behind the door
+    RoomProps props;
 
     // door1 on the far wall of the side room (room 1), door2 on the back wall of room 2
     RoomDoor door1 = { glm::vec3(5.69f, 0.0f, 1.4f), -90.0f };
@@ -50,7 +52,7 @@ private:
     bool IsWalkable(const glm::vec3& p) const
     {
         if (currentRoom == 1)
-            return IsIn(p, mainPart) || IsIn(p, sidePart);
+            return (IsIn(p, mainPart) || IsIn(p, sidePart))&& !props.Blocks(p);
         return IsIn(p, room2Area) && !IsIn(p, chairArea);
     }
 
@@ -225,9 +227,14 @@ public:
         shader.setFloat("uvScale", 1.0f);
         shader.setMat4("model", glm::mat4(1.0f)); 
         if (currentRoom == 1)
+        {
             room.Draw(shader);
+            props.Draw(shader);
+    }
         else
             theRoom.Draw(shader);
+
+
         DrawDoor(shader, CurrentDoor());
     }
 };

@@ -1,0 +1,15 @@
+newmtl candle_wax
+Ka 1 1 1
+Kd 1 1 1
+Ks 0 0 0
+d 1
+illum 1
+map_Kd candle_albedo.jpg
+
+newmtl candle_flame
+Ka 1 1 1
+Kd 1 1 1
+Ks 0 0 0
+d 1
+illum 1
+map_Kd candle_flame.jpg

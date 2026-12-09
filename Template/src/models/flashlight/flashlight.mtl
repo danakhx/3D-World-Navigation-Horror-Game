@@ -1,0 +1,47 @@
+newmtl fl_body
+Ka 1 1 1
+Kd 1 1 1
+Ks 0 0 0
+d 1
+illum 1
+map_Kd flashlight_metal.png
+
+newmtl fl_grip
+Ka 1 1 1
+Kd 1 1 1
+Ks 0 0 0
+d 1
+illum 1
+map_Kd flashlight_grip.png
+
+newmtl fl_metal
+Ka 1 1 1
+Kd 1 1 1
+Ks 0 0 0
+d 1
+illum 1
+map_Kd flashlight_metal.png
+
+newmtl fl_button
+Ka 1 1 1
+Kd 1 1 1
+Ks 0 0 0
+d 1
+illum 1
+map_Kd flashlight_grip.png
+
+newmtl fl_reflector
+Ka 1 1 1
+Kd 1 1 1
+Ks 0 0 0
+d 1
+illum 1
+map_Kd flashlight_reflector.png
+
+newmtl fl_lens
+Ka 1 1 1
+Kd 1 1 1
+Ks 0 0 0
+d 1
+illum 1
+map_Kd flashlight_glow.png

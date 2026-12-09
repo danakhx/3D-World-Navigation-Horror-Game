@@ -6,3 +6,4 @@ build/
 .vs/
 *.pdb
 *.ilk
+.vscode/tasks.json
