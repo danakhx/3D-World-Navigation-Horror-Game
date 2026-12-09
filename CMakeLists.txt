@@ -18,6 +18,13 @@ FetchContent_Declare(glfw
     URL https://github.com/glfw/glfw/archive/refs/tags/3.4.tar.gz
 )
 FetchContent_MakeAvailable(glfw)
+# ---------- Dear ImGui (GUI buttons) ----------
+FetchContent_Declare(imgui
+    GIT_REPOSITORY https://github.com/ocornut/imgui.git
+    GIT_TAG v1.90.9-docking
+)
+
+FetchContent_MakeAvailable(imgui)
 
 # ---------- Assimp (3D model loading) ----------
 # Only the importers we need (.obj, .fbx, .gltf/.glb, .dae) to keep the build fast.
@@ -51,6 +58,16 @@ file(GLOB SOURCES CONFIGURE_DEPENDS Template/src/*.cpp)
 add_executable(AsylumHorror
     ${SOURCES}
     Template/src/glad.c
+
+    # Dear ImGui core
+    ${imgui_SOURCE_DIR}/imgui.cpp
+    ${imgui_SOURCE_DIR}/imgui_draw.cpp
+    ${imgui_SOURCE_DIR}/imgui_tables.cpp
+    ${imgui_SOURCE_DIR}/imgui_widgets.cpp
+
+    # GLFW and OpenGL rendering backends
+    ${imgui_SOURCE_DIR}/backends/imgui_impl_glfw.cpp
+    ${imgui_SOURCE_DIR}/backends/imgui_impl_opengl3.cpp
 )
 
 # Template/include: camera.h, shader.h, mesh.h, model.h, glad, KHR, glm
@@ -58,6 +75,8 @@ add_executable(AsylumHorror
 target_include_directories(AsylumHorror PRIVATE
     Template/include
     Template/lib
+    ${imgui_SOURCE_DIR}
+    ${imgui_SOURCE_DIR}/backends
 )
 target_link_libraries(AsylumHorror PRIVATE glfw assimp OpenGL::GL)
 

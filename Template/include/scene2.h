@@ -31,9 +31,14 @@ private:
     Model doorway;          // black rectangle behind the door
     RoomProps props;
 
+    // Reuse the same textured ground as the outdoor scene. It sits just below
+    // the room floors and fills the surrounding area in cutaway camera views.
+    Model surroundingGround;
+    glm::mat4 surroundingGroundTransform;
+
     // door1 on the far wall of the side room (room 1), door2 on the back wall of room 2
     RoomDoor door1 = { glm::vec3(5.69f, 0.0f, 1.4f), -90.0f };
-    RoomDoor door2 = { glm::vec3(0.0f, 0.0f, -2.825f), 0.0f };
+    RoomDoor door2 = { glm::vec3(0.0f, 0.0f, -2.97f*2.4f+0.145f), 0.0f }; //SCALED CHANGE 2.4 IF NEED MORE
 
     // a rectangle on the floor
     struct Area { float minX, maxX, minZ, maxZ; };
@@ -41,7 +46,7 @@ private:
     // where batman can walk perimeters and avoiding middle chair
     Area mainPart = { -4.39f, 1.89f, -4.98f, 4.85f };   // big part of room 1
     Area sidePart = { 1.80f, 5.44f, -2.55f, 2.19f };    // the side room of room 1
-    Area room2Area = { -2.05f, 2.05f, -2.57f, 2.57f };  // room 2
+    Area room2Area = { -2.45f*2.4f+0.4f, 2.45f*2.4F -0.4f, -2.97f*2.4f+0.4f, 2.97f*2.4f-0.4f };  // room 2 SCALED
     Area chairArea = { -0.74f, 0.74f, -0.68f, 0.68f };  // chair in the middle of room 2
 
     bool IsIn(const glm::vec3& p, const Area& a) const //to indicate batman mmkn ymshy hena or no only in the allowed areas not thru walls and stuff
@@ -96,15 +101,34 @@ public:
     // camera shot while a door opens or closes
     bool doorShotPlaying = false;
     float doorShotTimer = 0.0f;
-    float doorShotTime = 2.6f;                         
+    float doorShotTime = 2.6f;
 
     Scene2()
         : room(RESOURCES_DIR "models/main_room/room.obj"),
           theRoom(RESOURCES_DIR "models/theroom/theRoom.obj"),
           doorFrame(RESOURCES_DIR "models/roomdoor/door1_frame.obj"),
           doorLeaf(RESOURCES_DIR "models/roomdoor/door1_leaf.obj"),
-          doorway(RESOURCES_DIR "models/doorway/doorway.obj")
+          doorway(RESOURCES_DIR "models/doorway/doorway.obj"),
+          surroundingGround(RESOURCES_DIR "models/outsideground/plane.fbx")
     {
+        // Match Scene1's outdoor ground size and texture. Re-centre the imported
+        // plane from its actual bounds, then lower it slightly so the room's
+        // own floor meshes remain visible above it without z-fighting.
+        glm::vec3 groundLocalCenter(0.0f);
+        if (surroundingGround.hasBounds)
+        {
+            groundLocalCenter.x =
+                (surroundingGround.boundsMin.x + surroundingGround.boundsMax.x) * 0.5f;
+            groundLocalCenter.y = surroundingGround.boundsMin.y;
+            groundLocalCenter.z =
+                (surroundingGround.boundsMin.z + surroundingGround.boundsMax.z) * 0.5f;
+        }
+
+        constexpr float groundScale = 0.75f; // same approximately 300x300 ground as Scene1
+        surroundingGroundTransform =
+            glm::translate(glm::mat4(1.0f), glm::vec3(0.0f, -0.06f, 0.0f)) *
+            glm::scale(glm::mat4(1.0f), glm::vec3(groundScale)) *
+            glm::translate(glm::mat4(1.0f), -groundLocalCenter);
     }
 
     glm::vec3 ClampMove(const glm::vec3& oldPos, glm::vec3 prop) const
@@ -134,8 +158,8 @@ public:
         }
         else
         {
-            cam.x = std::clamp(cam.x, -2.25f, 2.25f);
-            cam.z = std::clamp(cam.z, -2.77f, 2.77f);
+            cam.x = std::clamp(cam.x, -2.45f*2.4f+0.2f, 2.45f*2.4f-0.2f); //SCALING HERE TOO SCALING ROOM SCALE ROOM
+            cam.z = std::clamp(cam.z, -2.97f*2.4f+0.2f, 2.97f*2.4f-0.2f);
             cam.y = std::min(cam.y, 2.95f);
         }
         return cam;
@@ -221,11 +245,22 @@ public:
         return true;
     }
 
-    void Draw(Shader& shader)
+   // void Draw(Shader& shader)
+   // {
+       // shader.setBool("useSkinning", false);
+       // shader.setFloat("uvScale", 1.0f);
+       // shader.setMat4("model", glm::mat4(1.0f));
+      //  if (currentRoom == 1)
+     //       room.Draw(shader);
+       // else
+       //     theRoom.Draw(shader);
+     //   DrawDoor(shader, CurrentDoor());
+   // }
+    void Draw(Shader& shader, bool cutawayView = false)
     {
         shader.setBool("useSkinning", false);
         shader.setFloat("uvScale", 1.0f);
-        shader.setMat4("model", glm::mat4(1.0f)); 
+
         if (currentRoom == 1)
         {
             room.Draw(shader);
@@ -235,6 +270,17 @@ public:
             theRoom.Draw(shader);
 
 
+         else
+        {
+            glm::mat4 roomScale = glm::scale(glm::mat4(1.0f), glm::vec3(2.4f, 1.0f, 2.4f));
+            shader.setMat4("model", roomScale);
+            theRoom.meshes[0].Draw(shader);   // ceiling
+            theRoom.meshes[1].Draw(shader);   // walls + floor
+            theRoom.meshes[3].Draw(shader);   // light + cable
+            // chair stays normal size in the middle
+            shader.setMat4("model", glm::mat4(1.0f));
+            theRoom.meshes[2].Draw(shader);   // chair
+        }
         DrawDoor(shader, CurrentDoor());
     }
 };

@@ -43,9 +43,13 @@ private:
     bool catPlaying = false;
     float catTimer = 0.0f;
 
+    //street lamps
+    Model streetLamp;
+    Model streetLampGlow;
+
 public:
     // so batman doesnt walk off edge
-    float minX= -29.0f; //ground is from -30 to 30
+    float minX= -29.0f; // playable area; the ground extends beyond these limits
     float maxX= 29.0f;
     float minZ= -29.0f;
     float maxZ= 29.0f;
@@ -78,6 +82,11 @@ public:
     float catViewAngle = 45.0f;   // how far batman can look away from her and still press E
     float catRadius = 0.6f;       // batman cant walk through her
 
+    //street lamps
+    float streetLampSpacing=10.0f;
+    float streetLampFacing= 90.0f;
+    float streetLampRadius=0.3f;
+
     // loading everything in scene1 (outside)
     Scene1()
         : ground(RESOURCES_DIR "models/outsideground/plane.fbx"),
@@ -89,7 +98,9 @@ public:
         doorSwitch(RESOURCES_DIR "models/doorswitch/Switch.fbx"),
         cat(RESOURCES_DIR "models/blackcat/source/BlackCat.fbx"),
         catClip(RESOURCES_DIR "models/blackcat/animations/CatAnimations.fbx", "LookingAround"),
-        catAnimator(cat, catClip)
+        catAnimator(cat, catClip),
+        streetLamp(RESOURCES_DIR "models/streetlamp/streetlamp_body.obj"),
+        streetLampGlow(RESOURCES_DIR "models/streetlamp/streetlamp_glow.obj")
     {
         // the cat's bones get their own buffer (same as batman and the joker in main.cpp)
         const auto& catBones = catAnimator.GetFinalBoneMatrices();
@@ -102,8 +113,20 @@ public:
         glTexBuffer(GL_TEXTURE_BUFFER, GL_RGBA32F, catBoneBuffer);
         glActiveTexture(GL_TEXTURE0);
         glBindBuffer(GL_TEXTURE_BUFFER, 0);
-        // scale 400 to be 60 units
-        groundTransform = glm::scale(glm::mat4(1.0f), glm::vec3(0.15f));
+        // The imported plane may not have its origin at its centre. Re-centre it
+        // from its actual bounds, then extend it beyond the playable 58x58 area.
+        // This prevents the camera from looking past an edge into a black void.
+        glm::vec3 groundLocalCenter(0.0f);
+        if (ground.hasBounds)
+        {
+            groundLocalCenter.x = (ground.boundsMin.x + ground.boundsMax.x) * 0.5f;
+            groundLocalCenter.y = ground.boundsMin.y;
+            groundLocalCenter.z = (ground.boundsMin.z + ground.boundsMax.z) * 0.5f;
+        }
+        constexpr float groundScale = 0.75f; // approximately 300x300 if source is 400x400
+        groundTransform =
+            glm::scale(glm::mat4(1.0f), glm::vec3(groundScale)) *
+            glm::translate(glm::mat4(1.0f), -groundLocalCenter);
         buildingTransform= glm::mat4(1.0f); //set identity matrix
         buildingTransform= glm::translate(buildingTransform, glm::vec3(0.0f,9.42f,20.0f));
         buildingTransform=glm::rotate(buildingTransform, glm::radians(180.0f), glm::vec3(0.0f,1.0f,0.0f));
@@ -117,6 +140,11 @@ public:
         doorSwitchTransform= glm::translate(doorSwitchTransform, doorSwitchPosition);
         doorSwitchTransform= glm::rotate(doorSwitchTransform, glm::radians(-90.0f), glm::vec3(1.0f,0.0f,0.0f));
         doorSwitchTransform= glm::scale(doorSwitchTransform, glm::vec3(0.8f));
+    }
+
+    //street lamps POSITION CALCULATION
+    glm::vec3 streetLampPos(int i) const{
+        return glm::vec3(-12.5f + streetLampSpacing*i, 0.0f, 7.0f);
     }
 
     //to walk UP the stairs far2 Z height
@@ -133,6 +161,11 @@ public:
         if (glm::length(glm::vec2(p.x - catPosition.x, p.z - catPosition.z)) < catRadius)
             return true;
         
+        for(int i=0; i<6; i++){
+            const glm::vec3 lamp= streetLampPos(i);
+            if(glm::length(glm::vec2(p.x-lamp.x, p.z-lamp.z))< streetLampRadius+playerRadius)
+                return true;
+        }
         const float ax = std::fabs(p.x);   // distance from the middle of the building
         // through the open door: only stop a bit past the scene switch
         if(IsDoorOpen() && ax<=doorHalfWidth && p.z>wallZ)
@@ -266,7 +299,7 @@ public:
     void Draw(Shader& shader)
     {
         shader.setBool("useSkinning", false);   // no bending
-        shader.setFloat("uvScale", 10.0f);      // repeat the ground tiles
+        shader.setFloat("uvScale", 50.0f);     // preserve the original ground-texture tile size
         shader.setMat4("model", groundTransform);
         ground.Draw(shader);
 
@@ -294,6 +327,20 @@ public:
         leverTransform = glm::rotate(leverTransform, glm::radians(leverAngle), glm::vec3(1.0f, 0.0f, 0.0f));
         shader.setMat4("model", leverTransform);
         doorSwitch.meshes[1].Draw(shader);
+
+        //STREET LAMPS STREET LIGHTS
+        for (int i = 0; i <6; i++)
+        {
+            glm::mat4 lampTransform = glm::mat4(1.0f);
+            lampTransform = glm::translate(lampTransform, streetLampPos(i));
+            lampTransform = glm::rotate(lampTransform, glm::radians(streetLampFacing), glm::vec3(0.0f, 1.0f, 0.0f));
+            shader.setMat4("model", lampTransform);
+            streetLamp.Draw(shader);
+            for (Mesh& mesh : streetLampGlow.meshes)
+                mesh.emissiveStrength = 1.6f;
+            streetLampGlow.Draw(shader);
+        }
+
         //CAT
         const auto& catBones = catAnimator.GetFinalBoneMatrices();
         glBindBuffer(GL_TEXTURE_BUFFER, catBoneBuffer);
