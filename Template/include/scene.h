@@ -45,7 +45,7 @@ private:
 
 public:
     // so batman doesnt walk off edge
-    float minX= -29.0f; //ground is from -30 to 30
+    float minX= -29.0f; // playable area; the ground extends beyond these limits
     float maxX= 29.0f;
     float minZ= -29.0f;
     float maxZ= 29.0f;
@@ -102,8 +102,20 @@ public:
         glTexBuffer(GL_TEXTURE_BUFFER, GL_RGBA32F, catBoneBuffer);
         glActiveTexture(GL_TEXTURE0);
         glBindBuffer(GL_TEXTURE_BUFFER, 0);
-        // scale 400 to be 60 units
-        groundTransform = glm::scale(glm::mat4(1.0f), glm::vec3(0.15f));
+        // The imported plane may not have its origin at its centre. Re-centre it
+        // from its actual bounds, then extend it beyond the playable 58x58 area.
+        // This prevents the camera from looking past an edge into a black void.
+        glm::vec3 groundLocalCenter(0.0f);
+        if (ground.hasBounds)
+        {
+            groundLocalCenter.x = (ground.boundsMin.x + ground.boundsMax.x) * 0.5f;
+            groundLocalCenter.y = ground.boundsMin.y;
+            groundLocalCenter.z = (ground.boundsMin.z + ground.boundsMax.z) * 0.5f;
+        }
+        constexpr float groundScale = 0.75f; // approximately 300x300 if source is 400x400
+        groundTransform =
+            glm::scale(glm::mat4(1.0f), glm::vec3(groundScale)) *
+            glm::translate(glm::mat4(1.0f), -groundLocalCenter);
         buildingTransform= glm::mat4(1.0f); //set identity matrix
         buildingTransform= glm::translate(buildingTransform, glm::vec3(0.0f,9.42f,20.0f));
         buildingTransform=glm::rotate(buildingTransform, glm::radians(180.0f), glm::vec3(0.0f,1.0f,0.0f));
@@ -266,7 +278,7 @@ public:
     void Draw(Shader& shader)
     {
         shader.setBool("useSkinning", false);   // no bending
-        shader.setFloat("uvScale", 10.0f);      // repeat the ground tiles
+        shader.setFloat("uvScale", 50.0f);     // preserve the original ground-texture tile size
         shader.setMat4("model", groundTransform);
         ground.Draw(shader);
 

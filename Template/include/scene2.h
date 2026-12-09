@@ -29,6 +29,11 @@ private:
     Model doorLeaf;
     Model doorway;          // black rectangle behind the door
 
+    // Reuse the same textured ground as the outdoor scene. It sits just below
+    // the room floors and fills the surrounding area in cutaway camera views.
+    Model surroundingGround;
+    glm::mat4 surroundingGroundTransform;
+
     // door1 on the far wall of the side room (room 1), door2 on the back wall of room 2
     RoomDoor door1 = { glm::vec3(5.69f, 0.0f, 1.4f), -90.0f };
     RoomDoor door2 = { glm::vec3(0.0f, 0.0f, -2.825f), 0.0f };
@@ -94,15 +99,34 @@ public:
     // camera shot while a door opens or closes
     bool doorShotPlaying = false;
     float doorShotTimer = 0.0f;
-    float doorShotTime = 2.6f;                         
+    float doorShotTime = 2.6f;
 
     Scene2()
         : room(RESOURCES_DIR "models/main_room/room.obj"),
           theRoom(RESOURCES_DIR "models/theroom/theRoom.obj"),
           doorFrame(RESOURCES_DIR "models/roomdoor/door1_frame.obj"),
           doorLeaf(RESOURCES_DIR "models/roomdoor/door1_leaf.obj"),
-          doorway(RESOURCES_DIR "models/doorway/doorway.obj")
+          doorway(RESOURCES_DIR "models/doorway/doorway.obj"),
+          surroundingGround(RESOURCES_DIR "models/outsideground/plane.fbx")
     {
+        // Match Scene1's outdoor ground size and texture. Re-centre the imported
+        // plane from its actual bounds, then lower it slightly so the room's
+        // own floor meshes remain visible above it without z-fighting.
+        glm::vec3 groundLocalCenter(0.0f);
+        if (surroundingGround.hasBounds)
+        {
+            groundLocalCenter.x =
+                (surroundingGround.boundsMin.x + surroundingGround.boundsMax.x) * 0.5f;
+            groundLocalCenter.y = surroundingGround.boundsMin.y;
+            groundLocalCenter.z =
+                (surroundingGround.boundsMin.z + surroundingGround.boundsMax.z) * 0.5f;
+        }
+
+        constexpr float groundScale = 0.75f; // same approximately 300x300 ground as Scene1
+        surroundingGroundTransform =
+            glm::translate(glm::mat4(1.0f), glm::vec3(0.0f, -0.06f, 0.0f)) *
+            glm::scale(glm::mat4(1.0f), glm::vec3(groundScale)) *
+            glm::translate(glm::mat4(1.0f), -groundLocalCenter);
     }
 
     glm::vec3 ClampMove(const glm::vec3& oldPos, glm::vec3 prop) const
@@ -219,15 +243,70 @@ public:
         return true;
     }
 
-    void Draw(Shader& shader)
+   // void Draw(Shader& shader)
+   // {
+       // shader.setBool("useSkinning", false);
+       // shader.setFloat("uvScale", 1.0f);
+       // shader.setMat4("model", glm::mat4(1.0f));
+      //  if (currentRoom == 1)
+     //       room.Draw(shader);
+       // else
+       //     theRoom.Draw(shader);
+     //   DrawDoor(shader, CurrentDoor());
+   // }
+    void Draw(Shader& shader, bool cutawayView = false)
     {
         shader.setBool("useSkinning", false);
         shader.setFloat("uvScale", 1.0f);
-        shader.setMat4("model", glm::mat4(1.0f)); 
+
         if (currentRoom == 1)
-            room.Draw(shader);
+        {
+            shader.setMat4("model", glm::mat4(1.0f));
+
+            for (int i = 0; i < static_cast<int>(room.meshes.size()); i++)
+            {
+                // Mesh 3 is the ceiling.
+                if (cutawayView && i == 3)
+                    continue;
+
+                room.meshes[i].Draw(shader);
+            }
+        }
         else
-            theRoom.Draw(shader);
+        {
+            glm::mat4 roomScale = glm::scale(
+                glm::mat4(1.0f),
+                glm::vec3(2.4f, 1.0f, 2.4f)
+            );
+
+            shader.setMat4("model", roomScale);
+
+            // Mesh 0 is the ceiling.
+            if (!cutawayView)
+                theRoom.meshes[0].Draw(shader);
+
+            // Walls and floor.
+            theRoom.meshes[1].Draw(shader);
+
+            // Light and cable.
+            theRoom.meshes[3].Draw(shader);
+
+            // Chair stays normal size in the middle.
+            shader.setMat4("model", glm::mat4(1.0f));
+            theRoom.meshes[2].Draw(shader);
+        }
+
+        // Draw the same textured ground used outside the asylum underneath the
+        // room model. Drawing it after the room is safe because depth testing
+        // keeps the room's own floor and walls in front of this lower plane.
+        // Disable the indoor clipping plane so the ground remains continuous.
+        shader.setBool("useClipPlane", false);
+        shader.setBool("useSkinning", false);
+        shader.setFloat("uvScale", 50.0f);
+        shader.setMat4("model", surroundingGroundTransform);
+        surroundingGround.Draw(shader);
+        shader.setFloat("uvScale", 1.0f);
+
         DrawDoor(shader, CurrentDoor());
     }
 };

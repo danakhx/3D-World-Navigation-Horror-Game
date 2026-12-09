@@ -14,8 +14,21 @@ uniform vec3 materialColor;
 uniform float emissiveStrength;
 uniform vec3 cameraPosition;
 
+// Indoor orthographic cutaway. The plane is enabled only while room meshes
+// are drawn; it is disabled for Batman, Joker, doors and outdoor geometry.
+uniform bool useClipPlane;
+uniform vec3 clipPlaneNormal;
+uniform float clipPlaneOffset;
+
 void main()
 {
+    if (useClipPlane)
+    {
+        float signedDistance = dot(WorldPosition, clipPlaneNormal) + clipPlaneOffset;
+        if (signedDistance < 0.0)
+            discard;
+    }
+
     vec3 albedo = materialColor;
     if (hasDiffuseTexture)
         albedo *= texture(texture_diffuse1, TexCoords).rgb;
@@ -28,7 +41,6 @@ void main()
     float diffuseAmount = max(dot(N, L), 0.0);
     float specularAmount = pow(max(dot(N, H), 0.0), 40.0) * 0.18;
 
-    // Dark ambient keeps the suit charcoal instead of washing it out.
     vec3 lighting = albedo * (0.30 + 0.70 * diffuseAmount);
     vec3 specular = vec3(specularAmount);
 
