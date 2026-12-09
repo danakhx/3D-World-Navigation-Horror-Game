@@ -906,6 +906,7 @@ int main()
 
         if (currentScene == 1)
         {
+            shader.setBool("spotLightOn", false);
             scene1.Draw(shader);
         }
         else

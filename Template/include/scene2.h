@@ -207,6 +207,8 @@ public:
 
     void Update(float dt)
     {
+        props.Update(dt);
+
         if (doorShotPlaying)
         {   doorShotTimer += dt;
             if (doorShotTimer >= doorShotTime)
@@ -260,6 +262,8 @@ public:
     {
         shader.setBool("useSkinning", false);
         shader.setFloat("uvScale", 1.0f);
+        shader.setMat4("model", glm::mat4(1.0f));
+        props.ApplyLight(shader, currentRoom == 1);
 
         if (currentRoom == 1)
         {
@@ -267,11 +271,8 @@ public:
             props.Draw(shader);
     }
         else
-            theRoom.Draw(shader);
-
-
-         else
         {
+            
             glm::mat4 roomScale = glm::scale(glm::mat4(1.0f), glm::vec3(2.4f, 1.0f, 2.4f));
             shader.setMat4("model", roomScale);
             theRoom.meshes[0].Draw(shader);   // ceiling
