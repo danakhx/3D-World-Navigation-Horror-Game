@@ -1,0 +1,12 @@
+newmtl lamp_metal
+Ka 1 1 1
+Kd 1 1 1
+Ks 0 0 0
+map_Kd lamp_metal.png
+
+newmtl lamp_glow
+Ka 1 1 1
+Kd 1 1 1
+Ks 0 0 0
+map_Kd lamp_glass.png
+map_Ke lamp_glow.png

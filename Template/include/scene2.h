@@ -36,7 +36,7 @@ private:
 
     // door1 on the far wall of the side room (room 1), door2 on the back wall of room 2
     RoomDoor door1 = { glm::vec3(5.69f, 0.0f, 1.4f), -90.0f };
-    RoomDoor door2 = { glm::vec3(0.0f, 0.0f, -2.825f), 0.0f };
+    RoomDoor door2 = { glm::vec3(0.0f, 0.0f, -2.97f*2.4f+0.145f), 0.0f }; //SCALED CHANGE 2.4 IF NEED MORE
 
     // a rectangle on the floor
     struct Area { float minX, maxX, minZ, maxZ; };
@@ -44,7 +44,7 @@ private:
     // where batman can walk perimeters and avoiding middle chair
     Area mainPart = { -4.39f, 1.89f, -4.98f, 4.85f };   // big part of room 1
     Area sidePart = { 1.80f, 5.44f, -2.55f, 2.19f };    // the side room of room 1
-    Area room2Area = { -2.05f, 2.05f, -2.57f, 2.57f };  // room 2
+    Area room2Area = { -2.45f*2.4f+0.4f, 2.45f*2.4F -0.4f, -2.97f*2.4f+0.4f, 2.97f*2.4f-0.4f };  // room 2 SCALED
     Area chairArea = { -0.74f, 0.74f, -0.68f, 0.68f };  // chair in the middle of room 2
 
     bool IsIn(const glm::vec3& p, const Area& a) const //to indicate batman mmkn ymshy hena or no only in the allowed areas not thru walls and stuff
@@ -156,8 +156,8 @@ public:
         }
         else
         {
-            cam.x = std::clamp(cam.x, -2.25f, 2.25f);
-            cam.z = std::clamp(cam.z, -2.77f, 2.77f);
+            cam.x = std::clamp(cam.x, -2.45f*2.4f+0.2f, 2.45f*2.4f-0.2f); //SCALING HERE TOO SCALING ROOM SCALE ROOM
+            cam.z = std::clamp(cam.z, -2.97f*2.4f+0.2f, 2.97f*2.4f-0.2f);
             cam.y = std::min(cam.y, 2.95f);
         }
         return cam;
@@ -260,53 +260,18 @@ public:
         shader.setFloat("uvScale", 1.0f);
 
         if (currentRoom == 1)
+            room.Draw(shader);
+         else
         {
-            shader.setMat4("model", glm::mat4(1.0f));
-
-            for (int i = 0; i < static_cast<int>(room.meshes.size()); i++)
-            {
-                // Mesh 3 is the ceiling.
-                if (cutawayView && i == 3)
-                    continue;
-
-                room.meshes[i].Draw(shader);
-            }
-        }
-        else
-        {
-            glm::mat4 roomScale = glm::scale(
-                glm::mat4(1.0f),
-                glm::vec3(2.4f, 1.0f, 2.4f)
-            );
-
+            glm::mat4 roomScale = glm::scale(glm::mat4(1.0f), glm::vec3(2.4f, 1.0f, 2.4f));
             shader.setMat4("model", roomScale);
-
-            // Mesh 0 is the ceiling.
-            if (!cutawayView)
-                theRoom.meshes[0].Draw(shader);
-
-            // Walls and floor.
-            theRoom.meshes[1].Draw(shader);
-
-            // Light and cable.
-            theRoom.meshes[3].Draw(shader);
-
-            // Chair stays normal size in the middle.
+            theRoom.meshes[0].Draw(shader);   // ceiling
+            theRoom.meshes[1].Draw(shader);   // walls + floor
+            theRoom.meshes[3].Draw(shader);   // light + cable
+            // chair stays normal size in the middle
             shader.setMat4("model", glm::mat4(1.0f));
-            theRoom.meshes[2].Draw(shader);
+            theRoom.meshes[2].Draw(shader);   // chair
         }
-
-        // Draw the same textured ground used outside the asylum underneath the
-        // room model. Drawing it after the room is safe because depth testing
-        // keeps the room's own floor and walls in front of this lower plane.
-        // Disable the indoor clipping plane so the ground remains continuous.
-        shader.setBool("useClipPlane", false);
-        shader.setBool("useSkinning", false);
-        shader.setFloat("uvScale", 50.0f);
-        shader.setMat4("model", surroundingGroundTransform);
-        surroundingGround.Draw(shader);
-        shader.setFloat("uvScale", 1.0f);
-
         DrawDoor(shader, CurrentDoor());
     }
 };
