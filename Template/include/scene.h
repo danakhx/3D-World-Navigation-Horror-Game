@@ -296,8 +296,7 @@ public:
     }
 
     // draw every model of this scene
-    void Draw(Shader& shader)
-    {
+void Draw(Shader& shader, bool horrorOn = false, float horrorTime = 0.0f)    {
         shader.setBool("useSkinning", false);   // no bending
         shader.setFloat("uvScale", 50.0f);     // preserve the original ground-texture tile size
         shader.setMat4("model", groundTransform);
@@ -334,6 +333,16 @@ public:
             glm::mat4 lampTransform = glm::mat4(1.0f);
             lampTransform = glm::translate(lampTransform, streetLampPos(i));
             lampTransform = glm::rotate(lampTransform, glm::radians(streetLampFacing), glm::vec3(0.0f, 1.0f, 0.0f));
+             // lamps slowly sway on their own har3ebko frfr
+            if (horrorOn)
+            {
+                float sway = std::sin(horrorTime * 1.4f + float(i)) * 2.0f;
+                lampTransform = glm::rotate(
+                    lampTransform,
+                    glm::radians(sway),
+                    glm::vec3(0.0f, 0.0f, 1.0f)
+                );
+            }
             shader.setMat4("model", lampTransform);
             streetLamp.Draw(shader);
             for (Mesh& mesh : streetLampGlow.meshes)

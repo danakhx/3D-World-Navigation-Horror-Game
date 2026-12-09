@@ -256,20 +256,16 @@ public:
        //     theRoom.Draw(shader);
      //   DrawDoor(shader, CurrentDoor());
    // }
-    void Draw(Shader& shader, bool cutawayView = false)
-    {
+void Draw(Shader& shader, bool cutawayView = false, bool horrorOn = false, float horrorTime = 0.0f)    {
         shader.setBool("useSkinning", false);
         shader.setFloat("uvScale", 1.0f);
+        shader.setMat4("model", glm::mat4(1.0f));
 
         if (currentRoom == 1)
         {
             room.Draw(shader);
-            props.Draw(shader);
+            props.Draw(shader, horrorOn, horrorTime);
     }
-        else
-            theRoom.Draw(shader);
-
-
          else
         {
             glm::mat4 roomScale = glm::scale(glm::mat4(1.0f), glm::vec3(2.4f, 1.0f, 2.4f));
@@ -278,7 +274,20 @@ public:
             theRoom.meshes[1].Draw(shader);   // walls + floor
             theRoom.meshes[3].Draw(shader);   // light + cable
             // chair stays normal size in the middle
-            shader.setMat4("model", glm::mat4(1.0f));
+ // the chair turns slowly during horror
+            glm::mat4 chairTransform(1.0f);
+
+            if (horrorOn)
+            {
+                float turn = std::sin(horrorTime * 1.2f) * 10.0f;
+                chairTransform = glm::rotate(
+                    chairTransform,
+                    glm::radians(turn),
+                    glm::vec3(0.0f, 1.0f, 0.0f)
+                );
+            }
+
+            shader.setMat4("model", chairTransform);            
             theRoom.meshes[2].Draw(shader);   // chair
         }
         DrawDoor(shader, CurrentDoor());

@@ -6,6 +6,7 @@
 
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
+#include <cmath>
 
 #include "shader.h"
 #include "model.h"
@@ -53,14 +54,20 @@ public:
     {
     }
 
-    void Draw(Shader& shader)
+    void Draw(Shader& shader, bool horrorOn = false, float horrorTime = 0.0f)
     {
         shader.setBool("useSkinning", false);
         shader.setFloat("uvScale", 1.0f);
         DrawOne(shader, table, tablePos, tableYaw, 1.0f);
         DrawOne(shader, candle, candlePos, candleYaw, 1.0f);
-        DrawOne(shader, flashlight, flashlightPos, flashlightYaw, 1.0f);
-    }
+// the flashlight floats during horror zeyadet ta2keed
+        glm::vec3 flashlightPosition = flashlightPos;
+
+        if (horrorOn)
+            flashlightPosition.y += 0.12f + std::sin(horrorTime * 1.5f) * 0.06f;
+
+        DrawOne(shader, flashlight, flashlightPosition, flashlightYaw, 1.0f);
+        }
 
     // true if the point is inside the table (used by Scene2::IsWalkable)
     bool Blocks(const glm::vec3& p) const
