@@ -29,6 +29,10 @@ struct PointLight {
 uniform PointLight pointLights[NR_POINT_LIGHTS];
 uniform int numPointLights;
 
+uniform bool useClipPlane;
+uniform vec3 clipPlaneNormal;
+uniform float clipPlaneOffset;
+
 vec3 CalcPointLight(PointLight light, vec3 normal, vec3 fragPos, vec3 viewDir, vec3 albedo)
 {
     vec3 lightDir = normalize(light.position - fragPos);
