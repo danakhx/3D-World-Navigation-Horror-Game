@@ -11,6 +11,7 @@
 
 #include "shader.h"
 #include "model.h"
+#include "room_props.h"
 
 struct RoomDoor
 {
@@ -28,6 +29,7 @@ private:
     Model doorFrame;
     Model doorLeaf;
     Model doorway;          // black rectangle behind the door
+    RoomProps props;
 
     // Reuse the same textured ground as the outdoor scene. It sits just below
     // the room floors and fills the surrounding area in cutaway camera views.
@@ -55,7 +57,7 @@ private:
     bool IsWalkable(const glm::vec3& p) const
     {
         if (currentRoom == 1)
-            return IsIn(p, mainPart) || IsIn(p, sidePart);
+            return (IsIn(p, mainPart) || IsIn(p, sidePart))&& !props.Blocks(p);
         return IsIn(p, room2Area) && !IsIn(p, chairArea);
     }
 
@@ -260,7 +262,14 @@ public:
         shader.setFloat("uvScale", 1.0f);
 
         if (currentRoom == 1)
+        {
             room.Draw(shader);
+            props.Draw(shader);
+    }
+        else
+            theRoom.Draw(shader);
+
+
          else
         {
             glm::mat4 roomScale = glm::scale(glm::mat4(1.0f), glm::vec3(2.4f, 1.0f, 2.4f));
