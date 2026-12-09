@@ -321,6 +321,11 @@ int main()
     bool jokerKeyWasDown = false;
     bool eKeyWasDown = false;
     bool tKeyWasDown = false;
+    float lightIntensity = 1.0f;
+    bool lightKeyWasDown = false;
+    bool horrorOn = false;
+    bool horrorKeyWasDown = false;
+    float horrorTime = 0.0f;
     CameraControls cameraControls;
 
     // Preset camera orientation is captured when the user changes views.
@@ -330,6 +335,7 @@ int main()
     float presetCameraYaw = playerYaw;
     int previousPresetScene = currentScene;
     int previousPresetRoom = scene2.currentRoom;
+    
 
     std::cout << "\nPLAYER MOVEMENT READY"
               << "\n  W / S: move forward / backward"
@@ -382,6 +388,33 @@ int main()
         // Clamp unusually long frames to avoid a large movement jump after a pause.
         const float deltaTime = std::clamp(currentFrame - previousFrame, 0.0f, 0.05f);
         previousFrame = currentFrame;
+
+        bool lightKeyDown = glfwGetKey(window, GLFW_KEY_L) == GLFW_PRESS;
+
+if (lightKeyDown && !lightKeyWasDown)
+{
+    if (lightIntensity == 1.0f)
+        lightIntensity = 0.5f;
+    else if (lightIntensity == 0.5f)
+        lightIntensity = 1.4f;
+    else
+        lightIntensity = 1.0f;
+}
+
+lightKeyWasDown = lightKeyDown;
+
+        // H toggles all horror effects (joker is the best btw) 
+        bool horrorKeyDown = glfwGetKey(window, GLFW_KEY_H) == GLFW_PRESS;
+
+        if (horrorKeyDown && !horrorKeyWasDown)
+            horrorOn = !horrorOn;
+
+        horrorKeyWasDown = horrorKeyDown;
+
+        if (horrorOn)
+            horrorTime += deltaTime;
+        else
+            horrorTime = 0.0f;
 
         if (glfwGetKey(window, GLFW_KEY_ESCAPE) == GLFW_PRESS)
             glfwSetWindowShouldClose(window, true);
@@ -836,7 +869,18 @@ int main()
             if (currentScene == 2)
                 cameraPosition = scene2.ClampCamera(cameraPosition);
         }
+         // ana henaaaa: camera shake
+        if (horrorOn)
+        {
+            glm::vec3 shake(
+                std::sin(horrorTime * 19.0f) * 0.06f,
+                std::sin(horrorTime * 27.0f) * 0.04f,
+                std::cos(horrorTime * 15.0f) * 0.04f
+            );
 
+            cameraPosition += shake;
+            cameraTarget += shake * 0.25f;
+        }
         const glm::mat4 view = glm::lookAt(
             cameraPosition, cameraTarget, cameraUp
         );
@@ -876,6 +920,49 @@ int main()
         shader.setMat4("view", view);
         shader.setMat4("projection", projection);
         shader.setVec3("cameraPosition", cameraPosition);
+
+        // moonlight meowwwwwww 
+shader.setVec3("moonDirection", glm::vec3(0.35f, -0.85f, -0.45f));
+shader.setVec3("moonAmbient", glm::vec3(0.12f, 0.14f, 0.18f));
+shader.setVec3("moonColor", glm::vec3(0.25f, 0.30f, 0.40f));
+
+// spotlight
+glm::vec3 spotPosition;
+glm::vec3 spotTarget;
+
+if (currentScene == 1)
+{
+    spotPosition = glm::vec3(-2.0f, 5.5f, 12.0f);
+    spotTarget = glm::vec3(0.0f, 1.5f, 15.3f); // entrance
+}
+else if (scene2.currentRoom == 1)
+{
+    spotPosition = glm::vec3(1.75f, 1.08f, 4.25f); // flashlight
+    spotTarget = glm::vec3(-1.0f, 0.3f, 1.0f);
+}
+else
+{
+    spotPosition = glm::vec3(2.0f, 2.7f, 1.0f);
+    spotTarget = glm::vec3(0.0f, 0.8f, 0.0f); // chair
+}
+
+shader.setVec3("spotPosition", spotPosition);
+shader.setVec3("spotDirection", glm::normalize(spotTarget - spotPosition));
+shader.setVec3("spotColor", glm::vec3(7.0f, 6.0f, 4.5f));
+shader.setFloat("spotInner", std::cos(glm::radians(18.0f)));
+shader.setFloat("spotOuter", std::cos(glm::radians(28.0f)));
+ // lights dim and flicker during horror
+        float horrorFlicker = 1.0f;
+
+        if (horrorOn)
+        {
+            horrorFlicker = 0.25f + 0.60f *
+                (0.5f + 0.5f *
+                    std::sin(horrorTime * 17.0f) *
+                    std::sin(horrorTime * 6.0f));
+        }
+
+        shader.setFloat("lightIntensity", lightIntensity * horrorFlicker);
         //STREET LIGHTS LIGHTING WILL BE HERE !!!
         if (currentScene == 1)
         {
@@ -896,8 +983,21 @@ int main()
         }
         else
         {
-            shader.setInt("numPointLights", 0);   // no street lamps inside
-        }
+            shader.setInt("numPointLights", 1);
+            glm::vec3 lampPosition;
+            if (scene2.currentRoom == 1)
+                lampPosition = glm::vec3(1.75f, 1.14f, 3.55f); // candle
+            else
+                lampPosition = glm::vec3(0.0f, 2.6f, 0.0f); // ceiling lamp
+
+    shader.setVec3("pointLights[0].position", lampPosition);
+    shader.setVec3("pointLights[0].ambient", glm::vec3(0.04f));
+    shader.setVec3("pointLights[0].diffuse", glm::vec3(3.4f, 2.2f, 1.1f));
+    shader.setVec3("pointLights[0].specular", glm::vec3(0.4f));
+    shader.setFloat("pointLights[0].constant", 1.0f);
+    shader.setFloat("pointLights[0].linear", 0.14f);
+    shader.setFloat("pointLights[0].quadratic", 0.12f);
+}
 
         // Apply cutaway only while drawing indoor room geometry.
         shader.setBool("useClipPlane", useClipPlane);
@@ -908,6 +1008,7 @@ int main()
         {
             shader.setBool("spotLightOn", false);
             scene1.Draw(shader);
+            scene1.Draw(shader, horrorOn, horrorTime);
         }
         else
         {
@@ -915,7 +1016,7 @@ int main()
                 !cinematicCamera.enabled &&
                 !focusShot &&
                 orthographicView;
-            scene2.Draw(shader, cutawayView);
+            scene2.Draw(shader, cutawayView, horrorOn, horrorTime);
         }
 
         // Never clip the player or cinematic character models.
@@ -961,6 +1062,37 @@ int main()
             shader.setMat4("model", jokerTransform);
             joker.GetModel().Draw(shader);
         }
+         // controls display (3alashan nefham meen raye7 fen)
+        ImGui::SetNextWindowPos(
+            ImVec2(15.0f, ImGui::GetIO().DisplaySize.y - 15.0f),
+            ImGuiCond_Always,
+            ImVec2(0.0f, 1.0f)
+        );
+        ImGui::SetNextWindowBgAlpha(0.8f);
+
+        ImGui::Begin(
+            "Controls",
+            nullptr,
+            ImGuiWindowFlags_AlwaysAutoResize |
+            ImGuiWindowFlags_NoMove |
+            ImGuiWindowFlags_NoInputs |
+            ImGuiWindowFlags_NoSavedSettings
+        );
+
+        ImGui::TextUnformatted("WASD: Move");
+        ImGui::TextUnformatted("Arrow keys: Look around");
+        ImGui::TextUnformatted("Scroll: Zoom");
+        ImGui::TextUnformatted("E: Interact when close and facing the object");
+        ImGui::TextUnformatted("T: Change scene");
+        ImGui::TextUnformatted("1: Top | 2: Front | 3: Side");
+        ImGui::TextUnformatted("4: First / third person");
+        ImGui::Text("H: Horror (%s)", horrorOn ? "ON" : "OFF");
+        ImGui::TextUnformatted("L: Change brightness");
+        ImGui::TextUnformatted("J: Joker cinematic");
+        ImGui::TextUnformatted("Esc: Quit");
+
+        ImGui::End();
+
         // Render ImGui
         ImGui::Render();
         ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
