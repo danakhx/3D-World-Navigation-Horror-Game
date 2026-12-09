@@ -266,7 +266,12 @@ void Draw(Shader& shader, bool cutawayView = false, bool horrorOn = false, float
 
         if (currentRoom == 1)
         {
-            room.Draw(shader);
+           for (int i = 0; i < static_cast<int>(room.meshes.size()); i++)
+            {
+                if (cutawayView && i == 3)      // mesh 3 is the ceiling
+                    continue;
+                room.meshes[i].Draw(shader);
+            }
             props.Draw(shader, horrorOn, horrorTime);
     }
         else
@@ -274,7 +279,8 @@ void Draw(Shader& shader, bool cutawayView = false, bool horrorOn = false, float
             
             glm::mat4 roomScale = glm::scale(glm::mat4(1.0f), glm::vec3(2.4f, 1.0f, 2.4f));
             shader.setMat4("model", roomScale);
-            theRoom.meshes[0].Draw(shader);   // ceiling
+            if (!cutawayView)
+                theRoom.meshes[0].Draw(shader);   // ceiling
             theRoom.meshes[1].Draw(shader);   // walls + floor
             theRoom.meshes[3].Draw(shader);   // light + cable
             // chair stays normal size in the middle

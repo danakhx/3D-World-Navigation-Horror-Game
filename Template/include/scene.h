@@ -144,7 +144,7 @@ public:
 
     //street lamps POSITION CALCULATION
     glm::vec3 streetLampPos(int i) const{
-        return glm::vec3(-12.5f + streetLampSpacing*i, 0.0f, 7.0f);
+        return glm::vec3(-25.5f + streetLampSpacing*i, 0.0f, 7.0f);
     }
 
     //to walk UP the stairs far2 Z height
