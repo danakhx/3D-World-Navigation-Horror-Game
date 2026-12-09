@@ -907,7 +907,8 @@ lightKeyWasDown = lightKeyDown;
         {
             projection = glm::perspective(
                 renderFieldOfView, aspect, 0.05f, 100.0f
-            );
+            
+            
         }
 
         const glm::mat4 playerWorldTransform =
@@ -1007,7 +1008,6 @@ shader.setFloat("spotOuter", std::cos(glm::radians(28.0f)));
         if (currentScene == 1)
         {
             shader.setBool("spotLightOn", false);
-            scene1.Draw(shader);
             scene1.Draw(shader, horrorOn, horrorTime);
         }
         else

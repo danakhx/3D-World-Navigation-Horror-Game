@@ -181,7 +181,7 @@ public:
         shader.setBool("useSkinning", false);
         shader.setFloat("uvScale", 1.0f);
 
-        // ---- table: the body stays still, each drawer follows its own animation ----
+       
         const glm::mat4 tablePlace = Place(tablePos, tableYaw);
         const float tableTicks = playTable ? LoopTicks(kTableAnimSeconds) : 0.0f;
         shader.setMat4("model", tablePlace);
@@ -192,21 +192,21 @@ public:
             d.model->Draw(shader);
         }
 
-        // ---- candle: the wax stays still, the flame shape changes every frame ----
+        // el candle
         const glm::mat4 candlePlace = Place(candlePos, candleYaw) * glm::scale(glm::mat4(1.0f), glm::vec3(candleScale));
         shader.setMat4("model", candlePlace);
         candleWax->Draw(shader);
         int frame = 0;
         if (playCandle && kCandleFrames > 1)
         {
-            // play forward then backward so the loop has no jump
+          
             const int cycle = 2 * (kCandleFrames - 1);
             const int k = static_cast<int>(time * kTicksPerSecond) % cycle;
             frame = (k < kCandleFrames) ? k : cycle - k;
         }
         flames[frame]->Draw(shader);
 
-        // ---- flashlight: lying on the floor, button pressed in, lens glowing while it is on ----
+       // el flashlight
         const glm::mat4 flashPlace = FlashlightMatrix();
         shader.setMat4("model", flashPlace);
         flashlightBody->Draw(shader);
@@ -215,7 +215,7 @@ public:
         flashlightButton.model->Draw(shader);
         if (flashlightOn)
         {
-            // pushed 1 mm forward so it sits in front of the dark reflector instead of flickering with it
+        
             shader.setMat4("model", flashPlace * glm::translate(glm::mat4(1.0f), glm::vec3(0.001f, 0.0f, 0.0f)));
             flashlightLens->Draw(shader);
         }
