@@ -1,0 +1,9 @@
+newmtl gate_lol
+Kd 1 1 1
+map_Kd gate_lol.png
+newmtl gate_pich
+Kd 1 1 1
+map_Kd gate_pich.png
+newmtl gate_tori
+Kd 1 1 1
+map_Kd gate_tori.png

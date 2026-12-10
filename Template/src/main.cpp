@@ -307,7 +307,7 @@ int main()
 
     // Player-controller state. The temporary square boundary gives this
     // movement test a defined play area until the imported asylum scenes exist.
-    glm::vec3 playerPosition(0.0f, 0.0f, 0.0f);
+    glm::vec3 playerPosition(0.0f, 0.0f, -1.4f);
     float playerYaw = 0.0f;                 // Batman faces local +Z initially.
     float cameraYaw = 0.0f;                 // Camera starts behind him.
     float cameraPitchDegrees = 14.0f;
@@ -427,7 +427,7 @@ lightKeyWasDown = lightKeyDown;
         jokerKeyWasDown = jokerKeyDown;
         //camera shot is playing?
         const bool focusShot =
-            (currentScene == 1 && (scene1.IsCatPlaying() || scene1.IsSwitchShotPlaying())) ||
+            (currentScene == 1 && (scene1.IsCatPlaying() || scene1.IsSwitchShotPlaying() || scene1.IsGateShotPlaying())) ||
             (currentScene == 2 && scene2.IsDoorShotPlaying());
 
         // Camera controls are disabled while a cinematic or interaction shot owns the camera.
@@ -455,9 +455,23 @@ lightKeyWasDown = lightKeyDown;
         const float cameraSin = std::sin(cameraYaw);
         const glm::vec3 cameraForward(cameraSin, 0.0f, cameraCos);
         const glm::vec3 cameraRight(-cameraCos, 0.0f, cameraSin);
+        
+        // in the TOP / FRONT / SIDE views, WASD follows the screen
+        float moveYaw = cameraYaw;
+        const CameraView moveView = cameraControls.GetCurrentView();
+        if (moveView == TOP_VIEW || moveView == FRONT_VIEW)
+        {
+            moveYaw = 0.0f;
+            if (currentScene == 2 && scene2.currentRoom == 2)
+                moveYaw = glm::radians(-90.0f);     // room 2 is drawn turned in these views
+        }
+        else if (moveView == SIDE_VIEW)
+            moveYaw = glm::radians(90.0f);
+        const glm::vec3 moveForward(std::sin(moveYaw), 0.0f, std::cos(moveYaw));
+        const glm::vec3 moveRight(-std::cos(moveYaw), 0.0f, std::sin(moveYaw));
 
         bool isActuallyMoving = false;
-        if (!joker.LocksPlayer() && !jokerStartRequested)
+        if (!joker.LocksPlayer() && !jokerStartRequested && !focusShot)
         {
             float forwardInput = 0.0f;
             float strafeInput = 0.0f;
@@ -466,7 +480,7 @@ lightKeyWasDown = lightKeyDown;
             if (glfwGetKey(window, GLFW_KEY_D) == GLFW_PRESS) strafeInput += 1.0f;
             if (glfwGetKey(window, GLFW_KEY_A) == GLFW_PRESS) strafeInput -= 1.0f;
 
-            glm::vec3 moveDirection = cameraForward * forwardInput + cameraRight * strafeInput;
+                        glm::vec3 moveDirection = moveForward * forwardInput + moveRight * strafeInput;
             const float inputLength = glm::length(moveDirection);
             const bool movementInput = inputLength > 0.0001f;
 
@@ -537,13 +551,16 @@ lightKeyWasDown = lightKeyDown;
 
         if (eKeyDown && !eKeyWasDown && currentScene == 1 && scene1.IsNearCat(playerPosition, playerYaw))
             scene1.PressCat();
+        
+        if (eKeyDown && !eKeyWasDown && currentScene == 1 && scene1.IsNearGate(playerPosition, playerYaw))
+            scene1.PressGate(playerPosition);
 
         if (eKeyDown && !eKeyWasDown && currentScene == 2)
             scene2.PressE(playerPosition, playerYaw);
 
         eKeyWasDown = eKeyDown;
 
-        scene1.Update(deltaTime); 
+        scene1.Update(deltaTime, playerPosition); 
         scene2.Update(deltaTime);
 
         if (currentScene == 1 && scene1.IsInside(playerPosition))
@@ -570,7 +587,7 @@ lightKeyWasDown = lightKeyDown;
             else
             {
                 currentScene = 1;
-                playerPosition = glm::vec3(0.0f, 0.0f, 0.0f);   // same start as when the game opens
+                playerPosition = glm::vec3(0.0f, 0.0f, -1.4f);   // same start as when the game opens
                 std::cout << "T -> scene 1 (outside)\n";
             }
             playerYaw = 0.0f;      // face forward
@@ -670,6 +687,17 @@ lightKeyWasDown = lightKeyDown;
         glm::vec3 clipPlaneNormal(0.0f);
         float clipPlaneOffset = 0.0f;
 
+        
+        // where room 2 goes so its door touches room 1's door (TOP and FRONT views)
+        glm::mat4 room2Place = glm::mat4(1.0f);
+        room2Place = glm::translate(room2Place, glm::vec3(13.0f, 0.0f, 1.4f));
+        room2Place = glm::rotate(room2Place, glm::radians(90.0f), glm::vec3(0.0f, 1.0f, 0.0f));
+        // FRONT view inside: hide the front walls (same cut, as seen from each room)
+        const glm::vec3 room1ClipNormal(0.0f, 0.0f, 1.0f);
+        const float room1ClipOffset = 2.6f;
+        const glm::vec3 room2ClipNormal(-1.0f, 0.0f, 0.0f);
+        const float room2ClipOffset = 4.0f;
+
         const CinematicCameraPose cinematicCamera = joker.GetCameraPose();
         const bool orthographicView =
             selectedView == TOP_VIEW ||
@@ -707,145 +735,84 @@ lightKeyWasDown = lightKeyDown;
                 scene1.CatCamera(cameraPosition, cameraTarget);
             if (currentScene == 1 && scene1.IsSwitchShotPlaying())
                 scene1.SwitchCamera(cameraPosition, cameraTarget);
+            if (currentScene == 1 && scene1.IsGateShotPlaying())
+                scene1.GateCamera(cameraPosition, cameraTarget);
             if (currentScene == 2 && scene2.IsDoorShotPlaying())
                 scene2.DoorCamera(cameraPosition, cameraTarget);
         }
         // 3. User-selected orthographic views.
         else if (orthographicView)
         {
-            useOrthographicProjection = true;
-            const glm::vec3 worldUp(0.0f, 1.0f, 0.0f);
+                        useOrthographicProjection = true;
 
-            if (currentScene == 1)
+            // 1. the box that has to fit on the screen
+            glm::vec3 boxMin, boxMax;
+            if (currentScene == 1)                    // the whole yard + the building
             {
-                // OUTDOORS: keep the camera local to Batman. This is deliberately
-                // not fitted to the entire 58x58 movement boundary, which made him
-                // tiny. The enlarged, centred ground extends well beyond this view.
-                switch (selectedView)
-                {
-                    case TOP_VIEW:
-                        cameraTarget = playerPosition + characterForward * 5.0f;
-                        cameraPosition = cameraTarget + worldUp * 40.0f;
-                        cameraUp = characterForward;
-                        orthographicHalfHeight = 15.0f;
-                        break;
+                boxMin = glm::vec3(-29.0f, 0.0f, -29.0f);
+                boxMax = glm::vec3( 29.0f, 20.0f, 32.0f);
+            }
+            else if (selectedView != SIDE_VIEW)       // room 1 and room 2 next to each other
+            {
+                boxMin = glm::vec3(-4.913f, 0.0f, -5.505f);
+                boxMax = glm::vec3(20.14f, 3.15f, 7.28f);
+            }
+            else if (scene2.currentRoom == 1)         // side of room 1
+            {
+                boxMin = glm::vec3(-4.913f, 0.0f, -5.505f);
+                boxMax = glm::vec3( 5.839f, 2.762f, 5.373f);
+            }
+            else                                      // side of room 2
+            {
+                boxMin = glm::vec3(-5.88f, 0.0f, -7.14f);
+                boxMax = glm::vec3( 5.88f, 3.15f, 7.14f);
+            }
+            const glm::vec3 center = (boxMin + boxMax) * 0.5f;
+            const glm::vec3 half = (boxMax - boxMin) * 0.5f;
 
-                    case FRONT_VIEW:
-                        // View from behind Batman looking toward the scene in front
-                        // of him. This keeps the asylum in the scene when nearby and
-                        // avoids putting the camera inside the building facade.
-                        cameraTarget = playerPosition + worldUp * 1.0f;
-                        cameraPosition = playerPosition - characterForward * 12.0f +
-                            worldUp * 7.0f;
-                        orthographicHalfHeight = 9.5f;
-                        break;
-
-                    case SIDE_VIEW:
-                        // Lateral view relative to Batman: his profile is visible,
-                        // and the screen's horizontal axis follows his forward axis.
-                        cameraTarget = playerPosition + worldUp * 1.0f;
-                        cameraPosition = playerPosition + characterRight * 12.0f +
-                            worldUp * 7.0f;
-                        orthographicHalfHeight = 9.5f;
-                        break;
-
-                    default:
-                        break;
-                }
+            // 2. which way the camera looks, and how much has to fit
+            glm::vec3 lookDirection;
+            if (selectedView == TOP_VIEW)
+            {
+                lookDirection = glm::vec3(0.0f, -1.0f, 0.0f);     // straight down
+                cameraUp = glm::vec3(0.0f, 0.0f, 1.0f);
+                orthographicHalfHeight = std::max(half.z, half.x / aspect) * 1.06f;
+            }
+            else if (selectedView == FRONT_VIEW)
+            {
+                lookDirection = glm::vec3(0.0f, 0.0f, 1.0f);      // straight at the front
+                orthographicHalfHeight = std::max(half.y, half.x / aspect) * 1.06f;
             }
             else
             {
-                // INDOORS: use the measured OBJ bounds of the current room rather
-                // than a guessed distance from Batman to a far-away world corner.
-                // Room 1 OBJ bounds: X[-4.913,5.839], Y[0,2.762], Z[-5.505,5.373].
-                // Room 2 OBJ bounds are scaled 2.4 in X/Z by Scene2::Draw().
-                glm::vec3 roomMin;
-                glm::vec3 roomMax;
+                lookDirection = glm::vec3(1.0f, 0.0f, 0.0f);      // straight at the side
+                orthographicHalfHeight = std::max(half.y, half.z / aspect) * 1.06f;
+            }
 
-                if (scene2.currentRoom == 1)
-                {
-                    roomMin = glm::vec3(-4.913f, 0.0f, -5.505f);
-                    roomMax = glm::vec3( 5.839f, 2.762f,  5.373f);
-                }
-                else
-                {
-                    roomMin = glm::vec3(-5.88f, 0.0f, -7.14f);
-                    roomMax = glm::vec3( 5.88f, 3.15f,  7.14f);
-                }
+            // 3. normal zoom = middle of the scene, zooming in = moves to batman
+            glm::vec3 batmanSpot = playerPosition;
+            if (currentScene == 2 && scene2.currentRoom == 2 && selectedView != SIDE_VIEW)
+                batmanSpot = glm::vec3(room2Place * glm::vec4(playerPosition, 1.0f));
+            batmanSpot.y += 1.0f;
+            const float zoomIn = std::max(gOrthographicZoom, 1.0f);
+            cameraTarget = glm::mix(batmanSpot, center, 1.0f / zoomIn);
+            // outside: keep the ground near the bottom of the screen
+            if (currentScene == 1 && selectedView != TOP_VIEW)
+                cameraTarget.y = orthographicHalfHeight / gOrthographicZoom - 1.0f;
+            cameraPosition = cameraTarget - lookDirection * 60.0f;
 
-                const glm::vec3 roomCenter = (roomMin + roomMax) * 0.5f;
-                const float roomVerticalHalf = (roomMax.y - roomMin.y) * 0.5f;
-                float forwardHalf = 0.0f;
-                float rightHalf = 0.0f;
-
-                // Project all four room-footprint corners onto Batman's local axes.
-                for (int xi = 0; xi < 2; ++xi)
-                {
-                    for (int zi = 0; zi < 2; ++zi)
-                    {
-                        const glm::vec3 corner(
-                            xi == 0 ? roomMin.x : roomMax.x,
-                            roomCenter.y,
-                            zi == 0 ? roomMin.z : roomMax.z
-                        );
-                        const glm::vec3 relative = corner - roomCenter;
-                        forwardHalf = std::max(
-                            forwardHalf,
-                            std::fabs(glm::dot(relative, characterForward))
-                        );
-                        rightHalf = std::max(
-                            rightHalf,
-                            std::fabs(glm::dot(relative, characterRight))
-                        );
-                    }
-                }
-
-                cameraTarget = roomCenter + worldUp * 0.05f;
-
-                if (selectedView == TOP_VIEW)
-                {
-                    // Cutaway top plan: Scene2::Draw removes the ceiling and the
-                    // camera looks straight down over the complete room footprint.
-                    cameraPosition = roomCenter + worldUp * 14.0f;
-                    cameraUp = characterForward;
-                    orthographicHalfHeight =
-                        std::max(forwardHalf, rightHalf / aspect) * 1.06f;
-                }
-                else
-                {
-                    const bool frontView = (selectedView == FRONT_VIEW);
-                    const glm::vec3 viewAxis = frontView
-                        ? characterForward
-                        : characterRight;
-                    const float viewHalfExtent = frontView
-                        ? forwardHalf
-                        : rightHalf;
-                    const float screenHalfExtent = frontView
-                        ? rightHalf
-                        : forwardHalf;
-
-                    // Place the camera just outside the appropriate room wall,
-                    // elevated enough to see the floor once the ceiling/near wall
-                    // are cut away. This is a real room cutaway, not an exterior view.
-                    cameraPosition = roomCenter +
-                        viewAxis * (viewHalfExtent + 1.25f) +
-                        worldUp * (roomVerticalHalf + 2.0f);
-                    cameraTarget = roomCenter + worldUp * 0.15f;
-
-                    // Keep the side opposite the camera; discard only the near wall.
-                    // For a camera on +viewAxis, the near boundary is the maximum
-                    // projected coordinate. The fragment shader clips that thin side.
-                    const float nearBoundary =
-                        glm::dot(roomCenter, viewAxis) + viewHalfExtent;
-                    useClipPlane = true;
-                    clipPlaneNormal = -viewAxis;
-                    clipPlaneOffset = nearBoundary - 0.30f;
-
-                    orthographicHalfHeight = std::max(
-                        screenHalfExtent / aspect,
-                        roomVerticalHalf + 0.20f
-                    ) * 1.08f;
-                }
+            // 4. inside: cut away the wall between the camera and the room
+            if (currentScene == 2 && selectedView == FRONT_VIEW)
+            {
+                useClipPlane = true;
+                clipPlaneNormal = (scene2.currentRoom == 1) ? room1ClipNormal : room2ClipNormal;
+                clipPlaneOffset = (scene2.currentRoom == 1) ? room1ClipOffset : room2ClipOffset;
+            }
+            if (currentScene == 2 && selectedView == SIDE_VIEW)
+            {
+                useClipPlane = true;
+                clipPlaneNormal = glm::vec3(1.0f, 0.0f, 0.0f);
+                clipPlaneOffset = -(boxMin.x + 0.4f);
             }
         }
         // 4. Perspective: first-person or the existing third-person follow camera.
@@ -881,10 +848,15 @@ lightKeyWasDown = lightKeyDown;
             cameraPosition += shake;
             cameraTarget += shake * 0.25f;
         }
-        const glm::mat4 view = glm::lookAt(
+                glm::mat4 view = glm::lookAt(
             cameraPosition, cameraTarget, cameraUp
         );
-
+        // TOP and FRONT inside show both rooms: room 2 moves next to room 1
+        const bool linkedRooms = currentScene == 2 && useOrthographicProjection && selectedView != SIDE_VIEW;
+        const glm::mat4 room1View = view;
+        const glm::mat4 room2View = view * room2Place;
+        if (linkedRooms && scene2.currentRoom == 2)
+            view = room2View;
         glm::mat4 projection(1.0f);
         if (useOrthographicProjection)
         {
@@ -925,6 +897,33 @@ lightKeyWasDown = lightKeyDown;
 shader.setVec3("moonDirection", glm::vec3(0.35f, -0.85f, -0.45f));
 shader.setVec3("moonAmbient", glm::vec3(0.12f, 0.14f, 0.18f));
 shader.setVec3("moonColor", glm::vec3(0.25f, 0.30f, 0.40f));
+
+
+        // TOP and FRONT inside: draw the other room too, so both rooms show
+if (linkedRooms)
+{
+const int batmanRoom = scene2.currentRoom;
+scene2.currentRoom = (batmanRoom == 1) ? 2 : 1;        // pretend we are in the other room
+const bool room1 = (scene2.currentRoom == 1);
+
+shader.setMat4("view", room1 ? room1View : room2View);
+shader.setBool("useClipPlane", useClipPlane);
+shader.setVec3("clipPlaneNormal", room1 ? room1ClipNormal : room2ClipNormal);
+shader.setFloat("clipPlaneOffset", room1 ? room1ClipOffset : room2ClipOffset);
+
+// that room's own lamp and spotlight (room 1's flashlight sets itself)
+shader.setInt("numPointLights", 1);
+shader.setVec3("pointLights[0].position", room1 ? glm::vec3(1.75f, 1.14f, 3.55f) : glm::vec3(0.0f, 2.6f, 0.0f));
+shader.setVec3("spotPosition", glm::vec3(2.0f, 2.7f, 1.0f));
+shader.setVec3("spotDirection", glm::normalize(glm::vec3(-2.0f, -1.9f, -1.0f)));
+
+scene2.Draw(shader, selectedView == TOP_VIEW, horrorOn, horrorTime);
+
+scene2.currentRoom = batmanRoom;                       // back to batman's real room
+shader.setMat4("view", view);
+}
+
+
 
 // spotlight
 glm::vec3 spotPosition;
@@ -1014,7 +1013,7 @@ shader.setFloat("spotOuter", std::cos(glm::radians(28.0f)));
             const bool cutawayView =
                 !cinematicCamera.enabled &&
                 !focusShot &&
-                orthographicView;
+                selectedView == TOP_VIEW;
             scene2.Draw(shader, cutawayView, horrorOn, horrorTime);
         }
 
