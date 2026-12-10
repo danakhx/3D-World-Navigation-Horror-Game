@@ -27,7 +27,7 @@ private:
     Model room;             // room 1
     Model theRoom;          // room 2
     Model crowbar;     // crowbar object
-
+    Model blood; ///blod bas taht robin
     RobinCharacter robin;
 
     Model doorFrame;
@@ -111,6 +111,7 @@ public:
         : room(RESOURCES_DIR "models/main_room/room.obj"),
           theRoom(RESOURCES_DIR "models/theroom/theRoom.obj"),
           crowbar(RESOURCES_DIR "models/crowbar/source/Crowbar.FBX"),// crowbar initilaizer
+          blood(RESOURCES_DIR "models/blood/source/sangre.fbx"), // 3ashan yetresm before robin
           robin(RESOURCES_DIR "models/robin/source/Dying.fbx"), //robin iniitalizer
           doorFrame(RESOURCES_DIR "models/roomdoor/door1_frame.obj"),
           doorLeaf(RESOURCES_DIR "models/roomdoor/door1_leaf.obj"),
@@ -351,12 +352,74 @@ void Draw(Shader& shader, bool cutawayView = false, bool horrorOn = false, float
         shader.setMat4("model", crowbarTransform);
         crowbar.Draw(shader);
 
-            shader.setMat4("model", chairTransform);
-            theRoom.meshes[2].Draw(shader);   // chair
-            if (horrorOn)
+        shader.setMat4("model", chairTransform);
+        theRoom.meshes[2].Draw(shader);   // chair
+
+        if (horrorOn)
+        {
+            using namespace glm;
+
+            // Blood grows over 3 seconds.
+            float progress = std::clamp(
+                horrorTime / 3.0f,
+                0.0f,
+                1.0f
+            );
+
+            // Smooth growth rather than a sudden linear expansion.
+            progress = progress * progress * (3.0f - 2.0f * progress);
+
+            // Start small, then reach the final size.
+            float growth = 0.06f + 0.94f * progress;
+
+            if (blood.hasBounds)
             {
-                robin.Draw(shader);
+                vec3 bloodMin = blood.boundsMin;
+                vec3 bloodMax = blood.boundsMax;
+                vec3 bloodCenter = (bloodMin + bloodMax) * 0.5f;
+                vec3 bloodDimensions = bloodMax - bloodMin;
+
+                if (bloodDimensions.x > 0.0001f &&
+                    bloodDimensions.z > 0.0001f)
+                {
+                    // Final blood footprint: 1.65 wide and 0.82 deep.
+                    // These are initial values we can fine-tune after testing.
+                    vec3 bloodScale(
+                        (1.75f / bloodDimensions.x) * growth,
+                        0.00005f,
+                        (0.87f / bloodDimensions.z) * growth
+                    );
+
+                    mat4 bloodTransform(1.0f);
+
+                    // Place the pool beneath Robin, slightly above the floor.
+                    bloodTransform = translate(
+                        bloodTransform,
+                        vec3(3.0f, 0.004f, 3.0f)
+                    );
+
+                    bloodTransform = scale(
+                        bloodTransform,
+                        bloodScale
+                    );
+
+                    // Center the pool and place its lowest point on the floor.
+                    bloodTransform = translate(
+                        bloodTransform,
+                        vec3(-bloodCenter.x, -bloodMin.y, -bloodCenter.z)
+                    );
+
+                    shader.setBool("useSkinning", false);
+                    shader.setFloat("uvScale", 1.0f);
+                    shader.setMat4("model", bloodTransform);
+
+                    blood.Draw(shader);
+                }
             }
+
+            // Robin appears at the same time as the blood.
+            robin.Draw(shader);
+        }
         }
         DrawDoor(shader, CurrentDoor());
     }
