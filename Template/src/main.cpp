@@ -307,7 +307,7 @@ int main()
 
     // Player-controller state. The temporary square boundary gives this
     // movement test a defined play area until the imported asylum scenes exist.
-    glm::vec3 playerPosition(0.0f, 0.0f, -1.4f);
+    glm::vec3 playerPosition(0.0f, 0.0f, -7.4f);
     float playerYaw = 0.0f;                 // Batman faces local +Z initially.
     float cameraYaw = 0.0f;                 // Camera starts behind him.
     float cameraPitchDegrees = 14.0f;
@@ -427,7 +427,7 @@ lightKeyWasDown = lightKeyDown;
         jokerKeyWasDown = jokerKeyDown;
         //camera shot is playing?
         const bool focusShot =
-            (currentScene == 1 && (scene1.IsCatPlaying() || scene1.IsSwitchShotPlaying() || scene1.IsGateShotPlaying())) ||
+            (currentScene == 1 && (scene1.IsCatPlaying() || scene1.IsSwitchShotPlaying() || scene1.IsGateShotPlaying() || scene1.IsTrashPlaying())) ||
             (currentScene == 2 && scene2.IsDoorShotPlaying());
 
         // Camera controls are disabled while a cinematic or interaction shot owns the camera.
@@ -555,6 +555,9 @@ lightKeyWasDown = lightKeyDown;
         if (eKeyDown && !eKeyWasDown && currentScene == 1 && scene1.IsNearGate(playerPosition, playerYaw))
             scene1.PressGate(playerPosition);
 
+        if (eKeyDown && !eKeyWasDown && currentScene == 1 && scene1.IsNearTrash(playerPosition, playerYaw))
+            scene1.PressTrash();
+
         if (eKeyDown && !eKeyWasDown && currentScene == 2)
             scene2.PressE(playerPosition, playerYaw);
 
@@ -587,7 +590,7 @@ lightKeyWasDown = lightKeyDown;
             else
             {
                 currentScene = 1;
-                playerPosition = glm::vec3(0.0f, 0.0f, -1.4f);   // same start as when the game opens
+                playerPosition = glm::vec3(0.0f, 0.0f, -7.4f);   // same start as when the game opens
                 std::cout << "T -> scene 1 (outside)\n";
             }
             playerYaw = 0.0f;      // face forward
@@ -737,6 +740,10 @@ lightKeyWasDown = lightKeyDown;
                 scene1.SwitchCamera(cameraPosition, cameraTarget);
             if (currentScene == 1 && scene1.IsGateShotPlaying())
                 scene1.GateCamera(cameraPosition, cameraTarget);
+
+            if (currentScene == 1 && scene1.IsTrashPlaying())
+                scene1.TrashCamera(cameraPosition, cameraTarget);
+
             if (currentScene == 2 && scene2.IsDoorShotPlaying())
                 scene2.DoorCamera(cameraPosition, cameraTarget);
         }
@@ -750,7 +757,7 @@ lightKeyWasDown = lightKeyDown;
             if (currentScene == 1)                    // the whole yard + the building
             {
                 boxMin = glm::vec3(-29.0f, 0.0f, -29.0f);
-                boxMax = glm::vec3( 29.0f, 20.0f, 32.0f);
+                boxMax = glm::vec3( 29.0f, 20.0f, 35.0f);
             }
             else if (selectedView != SIDE_VIEW)       // room 1 and room 2 next to each other
             {
@@ -965,10 +972,10 @@ shader.setFloat("spotOuter", std::cos(glm::radians(28.0f)));
         //STREET LIGHTS LIGHTING WILL BE HERE !!!
         if (currentScene == 1)
         {
-            shader.setInt("numPointLights", 6);
+            shader.setInt("numPointLights", 8);
             const float r = glm::radians(scene1.streetLampFacing);
             const glm::vec3 bulbOffset(std::cos(r) * 1.61f, 4.37f, -std::sin(r) * 1.61f); // end of the arm
-            for (int i = 0; i < 6; i++)
+            for (int i = 0; i < 6; i++) //street lamps
             {
                 const std::string light = "pointLights[" + std::to_string(i) + "]";
                 shader.setVec3(light + ".position", scene1.streetLampPos(i) + bulbOffset);
@@ -978,6 +985,19 @@ shader.setFloat("spotOuter", std::cos(glm::radians(28.0f)));
                 shader.setFloat(light + ".constant",  1.0f);
                 shader.setFloat(light + ".linear",    0.35f);
                 shader.setFloat(light + ".quadratic", 0.44f); //3obal ma twsal lel ard
+            }
+
+            //lamps inside the fence
+             for (int i = 0; i < 2; i++)
+            {
+                const std::string light = "pointLights[" + std::to_string(6 + i) + "]";
+                shader.setVec3(light + ".position", scene1.oldLampPos(i) + glm::vec3(0.0f, 0.45f, 0.0f));
+                shader.setVec3(light + ".ambient",  glm::vec3(0.10f, 0.06f, 0.03f));
+                shader.setVec3(light + ".diffuse",  glm::vec3(4.0f, 2.4f, 1.0f));
+                shader.setVec3(light + ".specular", glm::vec3(0.5f, 0.3f, 0.1f));
+                shader.setFloat(light + ".constant",  1.0f);
+                shader.setFloat(light + ".linear",    0.22f);
+                shader.setFloat(light + ".quadratic", 0.20f);
             }
         }
         else
