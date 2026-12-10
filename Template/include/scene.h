@@ -69,6 +69,11 @@ private:
     float trashTime = 3.2f;
     float trashLidAngle = 0.0f;
 
+    //lamp and boxes
+    Model boxes;
+    Model oldLamp;
+    Model oldLampGlow;
+
 public:
     // so batman doesnt walk off edge
     float minX= -29.0f; // playable area; the ground extends beyond these limits
@@ -123,6 +128,16 @@ public:
     float trashReach = 2.0f;         // how close batman has to be
     float trashViewAngle = 45.0f;
 
+    //lamp and boxes
+    glm::vec3 boxesPosition = glm::vec3(7.1f, 0.0f, 13.4f);   // next to the cat
+    float boxesRadius = 0.6f;
+    float oldLampRadius = 0.2f;
+    glm::vec3 oldLampPos(int i) const{
+        if (i == 0)
+            return treePosition + glm::vec3(0.9f, 0.0f, -1.0f);   // next to the tree
+        return catPosition + glm::vec3(0.8f, 0.0f, -0.9f);        // near the cat and the boxes
+    }
+
     // loading everything in scene1 (outside)
     Scene1()
         : ground(RESOURCES_DIR "models/outsideground/plane.fbx"),
@@ -143,7 +158,10 @@ public:
         speedSign(RESOURCES_DIR "models/speedsign/speedsign.obj"),
         tree(RESOURCES_DIR "models/tree/tree.obj"),
         trashBody(RESOURCES_DIR "models/trashcan/trashcan_body.obj"),
-        trashLid(RESOURCES_DIR "models/trashcan/trashcan_lid.obj")
+        trashLid(RESOURCES_DIR "models/trashcan/trashcan_lid.obj"),
+        boxes(RESOURCES_DIR "models/boxes/boxes.obj"),
+        oldLamp(RESOURCES_DIR "models/oldlamp/oldlamp.obj"),
+        oldLampGlow(RESOURCES_DIR "models/oldlamp/oldlamp_glow.obj")
     {
         // the cat's bones get their own buffer (same as batman and the joker in main.cpp)
         const auto& catBones = catAnimator.GetFinalBoneMatrices();
@@ -211,6 +229,16 @@ public:
         if (glm::length(glm::vec2(p.x - trashPosition.x, p.z - trashPosition.z)) < trashRadius + playerRadius)
             return true;
         
+        // boxes and lamps areA
+        if (glm::length(glm::vec2(p.x - boxesPosition.x, p.z - boxesPosition.z)) < boxesRadius + playerRadius)
+            return true;
+        for (int i = 0; i < 2; i++){
+            const glm::vec3 old = oldLampPos(i);
+            if (glm::length(glm::vec2(p.x - old.x, p.z - old.z)) < oldLampRadius + playerRadius)
+                return true;
+        }
+
+
         for(int i=0; i<6; i++){
             const glm::vec3 lamp= streetLampPos(i);
             if(glm::length(glm::vec2(p.x-lamp.x, p.z-lamp.z))< streetLampRadius+playerRadius)
@@ -524,6 +552,18 @@ void Draw(Shader& shader, bool horrorOn = false, float horrorTime = 0.0f)    {
         lidTransform = glm::translate(lidTransform, -lidHinge);
         shader.setMat4("model", lidTransform);
         trashLid.Draw(shader);
+
+        //BOXES AND LAMP
+        shader.setMat4("model", glm::translate(glm::mat4(1.0f), boxesPosition));
+        boxes.Draw(shader);
+        for (int i = 0; i < 2; i++)
+        {
+            shader.setMat4("model", glm::translate(glm::mat4(1.0f), oldLampPos(i)));
+            oldLamp.Draw(shader);
+            for (Mesh& mesh : oldLampGlow.meshes)
+                mesh.emissiveStrength = 1.6f;
+            oldLampGlow.Draw(shader);
+        }
     }
 
     //HAGAT TRASHCAN INTERACTION

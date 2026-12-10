@@ -972,10 +972,10 @@ shader.setFloat("spotOuter", std::cos(glm::radians(28.0f)));
         //STREET LIGHTS LIGHTING WILL BE HERE !!!
         if (currentScene == 1)
         {
-            shader.setInt("numPointLights", 6);
+            shader.setInt("numPointLights", 8);
             const float r = glm::radians(scene1.streetLampFacing);
             const glm::vec3 bulbOffset(std::cos(r) * 1.61f, 4.37f, -std::sin(r) * 1.61f); // end of the arm
-            for (int i = 0; i < 6; i++)
+            for (int i = 0; i < 6; i++) //street lamps
             {
                 const std::string light = "pointLights[" + std::to_string(i) + "]";
                 shader.setVec3(light + ".position", scene1.streetLampPos(i) + bulbOffset);
@@ -985,6 +985,19 @@ shader.setFloat("spotOuter", std::cos(glm::radians(28.0f)));
                 shader.setFloat(light + ".constant",  1.0f);
                 shader.setFloat(light + ".linear",    0.35f);
                 shader.setFloat(light + ".quadratic", 0.44f); //3obal ma twsal lel ard
+            }
+
+            //lamps inside the fence
+             for (int i = 0; i < 2; i++)
+            {
+                const std::string light = "pointLights[" + std::to_string(6 + i) + "]";
+                shader.setVec3(light + ".position", scene1.oldLampPos(i) + glm::vec3(0.0f, 0.45f, 0.0f));
+                shader.setVec3(light + ".ambient",  glm::vec3(0.10f, 0.06f, 0.03f));
+                shader.setVec3(light + ".diffuse",  glm::vec3(4.0f, 2.4f, 1.0f));
+                shader.setVec3(light + ".specular", glm::vec3(0.5f, 0.3f, 0.1f));
+                shader.setFloat(light + ".constant",  1.0f);
+                shader.setFloat(light + ".linear",    0.22f);
+                shader.setFloat(light + ".quadratic", 0.20f);
             }
         }
         else

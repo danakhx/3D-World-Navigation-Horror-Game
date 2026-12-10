@@ -1,0 +1,9 @@
+newmtl box0
+Kd 1 1 1
+map_Kd box0.png
+newmtl box1
+Kd 1 1 1
+map_Kd box1.png
+newmtl box2
+Kd 1 1 1
+map_Kd box2.png
