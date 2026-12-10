@@ -50,6 +50,7 @@ uniform float spotConstant;
 uniform float spotLinear;
 uniform float spotQuadratic;
 
+uniform bool cutOut;      // to see thru fence
 uniform bool useClipPlane;
 uniform vec3 clipPlaneNormal;
 uniform float clipPlaneOffset;
@@ -98,8 +99,13 @@ void main()
     }
 
     vec3 albedo = materialColor;
-    if (hasDiffuseTexture)
-        albedo *= texture(texture_diffuse1, TexCoords).rgb;
+       if (hasDiffuseTexture)
+    {
+        vec4 texColor = texture(texture_diffuse1, TexCoords);
+        if (cutOut && texColor.a < 0.1)
+            discard;
+        albedo *= texColor.rgb;
+    }
 
  vec3 N = normalize(WorldNormal);
     vec3 L = normalize(-moonDirection);

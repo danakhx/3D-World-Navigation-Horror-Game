@@ -47,6 +47,18 @@ private:
     Model streetLamp;
     Model streetLampGlow;
 
+    //fence and gate and speedsign
+    Model fence;
+    Model gateFrame;
+    Model gateLeaf;
+    Model speedSign;
+    bool gateOpen = false;
+    float gateAngle = 0.0f;          // 90 when open
+    bool gateShotPlaying = false;
+    float gateShotTimer = 0.0f;
+    float gateShotTime = 2.6f;
+    float gateShotSide = -1.0f;      // which side batman is on -1 outside, 1 inside
+
 public:
     // so batman doesnt walk off edge
     float minX= -29.0f; // playable area; the ground extends beyond these limits
@@ -87,6 +99,11 @@ public:
     float streetLampFacing= 90.0f;
     float streetLampRadius=0.3f;
 
+    //fence and gate
+    glm::vec3 gatePosition = glm::vec3(0.0f, 0.0f, 8.6f);   // middle of the gate
+    float gateReach = 2.0f;          // how close batman has to be
+    float gateViewAngle = 50.0f;     // how far batman can look away from the gate
+
     // loading everything in scene1 (outside)
     Scene1()
         : ground(RESOURCES_DIR "models/outsideground/plane.fbx"),
@@ -100,7 +117,11 @@ public:
         catClip(RESOURCES_DIR "models/blackcat/animations/CatAnimations.fbx", "LookingAround"),
         catAnimator(cat, catClip),
         streetLamp(RESOURCES_DIR "models/streetlamp/streetlamp_body.obj"),
-        streetLampGlow(RESOURCES_DIR "models/streetlamp/streetlamp_glow.obj")
+        streetLampGlow(RESOURCES_DIR "models/streetlamp/streetlamp_glow.obj"),
+        fence(RESOURCES_DIR "models/fence/fence.obj"),
+        gateFrame(RESOURCES_DIR "models/gate/gate_frame.obj"),
+        gateLeaf(RESOURCES_DIR "models/gate/gate_leaf.obj"),
+        speedSign(RESOURCES_DIR "models/speedsign/speedsign.obj")
     {
         // the cat's bones get their own buffer (same as batman and the joker in main.cpp)
         const auto& catBones = catAnimator.GetFinalBoneMatrices();
@@ -167,10 +188,21 @@ public:
                 return true;
         }
         const float ax = std::fabs(p.x);   // distance from the middle of the building
-        // through the open door: only stop a bit past the scene switch
+        //speed sign
+        const glm::vec3 sign = streetLampPos(3) + glm::vec3(0.0f, 0.0f, -0.8f);
+        if(glm::length(glm::vec2(p.x-sign.x, p.z-sign.z))< 0.2f+playerRadius)
+            return true;
+        // front fence can only walk thru gate and when its open
+                if(std::fabs(p.z-(glm::vec3(0.0f, 0.0f, 8.6f)).z)<playerRadius && ax<12.9f+playerRadius){
+            if(!(IsGateOpen() && ax<=0.45f))
+                return true;
+        }
+        // side fences
+        if(std::fabs(ax-12.9f)<playerRadius && p.z>(glm::vec3(0.0f, 0.0f, 8.6f)).z-playerRadius && p.z<31.2f)
+            return true;
         if(IsDoorOpen() && ax<=doorHalfWidth && p.z>wallZ)
             return p.z > insideZ+0.5f;
-        // stairs + porch lane
+        // stairs and porch lane
         if(ax<=porchHalfWidth && p.z>porchFrontZ-playerRadius)
             return p.z > wallZ;
         // stone sides of the stairs
@@ -251,7 +283,63 @@ public:
         return IsDoorOpen() && std::fabs(playerPosition.x) <= doorHalfWidth && playerPosition.z >= insideZ;
     }
 
-    void Update(float dt){
+    bool IsGateOpen() const
+    {
+        return gateAngle >= 80.0f;       // open enough to walk through
+    }
+
+    bool IsNearGate(const glm::vec3& playerPos, float playerYaw) const
+    {
+        glm::vec3 toGate = gatePosition - playerPos;
+        toGate.y = 0.0f;
+        const float distance = glm::length(toGate);
+        if (distance > gateReach)
+            return false;
+        const glm::vec3 forward(std::sin(playerYaw), 0.0f, std::cos(playerYaw));   // where batman faces
+        return glm::dot(forward, toGate) >= distance * std::cos(glm::radians(gateViewAngle));
+    }
+
+    void PressGate(const glm::vec3& playerPos)
+    {
+        if (gateShotPlaying || gateOpen)
+            return;               // already opening or open
+        gateOpen = true;
+        gateShotPlaying = true;
+        gateShotTimer = 0.0f;
+        gateShotSide = (playerPos.z < gatePosition.z) ? -1.0f : 1.0f;
+    }
+
+    bool IsGateShotPlaying() const //mat2ate3hash
+    {
+        return gateShotPlaying;
+    }
+
+    // camera slides to the gate watch it open slide back
+    void GateCamera(glm::vec3& cameraPosition, glm::vec3& cameraTarget) const
+    {
+        const glm::vec3 shotPosition = gatePosition + glm::vec3(0.0f, 1.6f, gateShotSide * 2.8f);
+        const glm::vec3 shotTarget = gatePosition + glm::vec3(0.0f, 1.5f, 0.0f);
+
+        // 0 is normal camera 1 is gate camera
+        const float blend = std::clamp(std::min(gateShotTimer, gateShotTime - gateShotTimer) / 0.5f, 0.0f, 1.0f);
+        cameraPosition = glm::mix(cameraPosition, shotPosition, blend);
+        cameraTarget = glm::mix(cameraTarget, shotTarget, blend);
+    }
+
+    void Update(float dt, const glm::vec3& playerPos){
+        // gate opens with e and closes by itself when batman walks away
+        if (gateShotPlaying)
+        {
+            gateShotTimer += dt;
+            if (gateShotTimer >= gateShotTime)
+                gateShotPlaying = false;       // back to normal 
+        }
+        else if ((gatePosition.z - playerPos.z) * gateShotSide > 1.4f || glm::length(glm::vec2(playerPos.x - gatePosition.x, playerPos.z - gatePosition.z)) > 3.5f)
+            gateOpen = false;
+        const float gateTarget = gateOpen ? 90.0f : 0.0f;
+        const float gateStep = 60.0f * dt;     
+        gateAngle += std::clamp(gateTarget - gateAngle, -gateStep, gateStep);
+
         const float leverTarget = switchOn? 0.0f:-90.0f;
         const float doorTarget= switchOn? -90.0f:0.0f;
         const float leverStep= 360.0f*dt;
@@ -263,7 +351,7 @@ public:
         {
             switchShotTimer += dt;
             if (switchShotTimer >= switchShotTime)
-                switchShotPlaying = false;     // back to normal navigation
+                switchShotPlaying = false;     // back to normal
         }
         // the door only starts moving once the camera is looking at it
         if (!switchShotPlaying || switchShotTimer >= doorDelay)
@@ -349,6 +437,24 @@ void Draw(Shader& shader, bool horrorOn = false, float horrorTime = 0.0f)    {
                 mesh.emissiveStrength = 1.6f;
             streetLampGlow.Draw(shader);
         }
+
+        //FENCE AND GATE tazbetet el rasm
+        shader.setBool("cutOut", true); //to see thru it
+        glm::mat4 gateTransform = glm::translate(glm::mat4(1.0f), glm::vec3(0.0f, 0.0f, 8.6f)); //mid gate fence around
+        shader.setMat4("model", gateTransform);
+        fence.Draw(shader);
+        gateFrame.Draw(shader);
+        const glm::vec3 gateHinge(0.66f, 0.0f, 0.0f);
+        glm::mat4 leafTransform = glm::translate(gateTransform, gateHinge);
+        leafTransform = glm::rotate(leafTransform, glm::radians(gateAngle), glm::vec3(0.0f, 1.0f, 0.0f));
+        leafTransform = glm::translate(leafTransform, -gateHinge);
+        shader.setMat4("model", leafTransform);
+        gateLeaf.Draw(shader);
+        shader.setBool("cutOut", false);
+
+        //SPEED SIGN
+        shader.setMat4("model", glm::translate(glm::mat4(1.0f), streetLampPos(3) + glm::vec3(0.0f, 0.0f, -0.8f)));
+        speedSign.Draw(shader);
 
         //CAT
         const auto& catBones = catAnimator.GetFinalBoneMatrices();

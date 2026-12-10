@@ -307,7 +307,7 @@ int main()
 
     // Player-controller state. The temporary square boundary gives this
     // movement test a defined play area until the imported asylum scenes exist.
-    glm::vec3 playerPosition(0.0f, 0.0f, 0.0f);
+    glm::vec3 playerPosition(0.0f, 0.0f, -1.4f);
     float playerYaw = 0.0f;                 // Batman faces local +Z initially.
     float cameraYaw = 0.0f;                 // Camera starts behind him.
     float cameraPitchDegrees = 14.0f;
@@ -427,7 +427,7 @@ lightKeyWasDown = lightKeyDown;
         jokerKeyWasDown = jokerKeyDown;
         //camera shot is playing?
         const bool focusShot =
-            (currentScene == 1 && (scene1.IsCatPlaying() || scene1.IsSwitchShotPlaying())) ||
+            (currentScene == 1 && (scene1.IsCatPlaying() || scene1.IsSwitchShotPlaying() || scene1.IsGateShotPlaying())) ||
             (currentScene == 2 && scene2.IsDoorShotPlaying());
 
         // Camera controls are disabled while a cinematic or interaction shot owns the camera.
@@ -471,7 +471,7 @@ lightKeyWasDown = lightKeyDown;
         const glm::vec3 moveRight(-std::cos(moveYaw), 0.0f, std::sin(moveYaw));
 
         bool isActuallyMoving = false;
-        if (!joker.LocksPlayer() && !jokerStartRequested)
+        if (!joker.LocksPlayer() && !jokerStartRequested && !focusShot)
         {
             float forwardInput = 0.0f;
             float strafeInput = 0.0f;
@@ -551,13 +551,16 @@ lightKeyWasDown = lightKeyDown;
 
         if (eKeyDown && !eKeyWasDown && currentScene == 1 && scene1.IsNearCat(playerPosition, playerYaw))
             scene1.PressCat();
+        
+        if (eKeyDown && !eKeyWasDown && currentScene == 1 && scene1.IsNearGate(playerPosition, playerYaw))
+            scene1.PressGate(playerPosition);
 
         if (eKeyDown && !eKeyWasDown && currentScene == 2)
             scene2.PressE(playerPosition, playerYaw);
 
         eKeyWasDown = eKeyDown;
 
-        scene1.Update(deltaTime); 
+        scene1.Update(deltaTime, playerPosition); 
         scene2.Update(deltaTime);
 
         if (currentScene == 1 && scene1.IsInside(playerPosition))
@@ -584,7 +587,7 @@ lightKeyWasDown = lightKeyDown;
             else
             {
                 currentScene = 1;
-                playerPosition = glm::vec3(0.0f, 0.0f, 0.0f);   // same start as when the game opens
+                playerPosition = glm::vec3(0.0f, 0.0f, -1.4f);   // same start as when the game opens
                 std::cout << "T -> scene 1 (outside)\n";
             }
             playerYaw = 0.0f;      // face forward
@@ -732,6 +735,8 @@ lightKeyWasDown = lightKeyDown;
                 scene1.CatCamera(cameraPosition, cameraTarget);
             if (currentScene == 1 && scene1.IsSwitchShotPlaying())
                 scene1.SwitchCamera(cameraPosition, cameraTarget);
+            if (currentScene == 1 && scene1.IsGateShotPlaying())
+                scene1.GateCamera(cameraPosition, cameraTarget);
             if (currentScene == 2 && scene2.IsDoorShotPlaying())
                 scene2.DoorCamera(cameraPosition, cameraTarget);
         }
@@ -745,7 +750,7 @@ lightKeyWasDown = lightKeyDown;
             if (currentScene == 1)                    // the whole yard + the building
             {
                 boxMin = glm::vec3(-29.0f, 0.0f, -29.0f);
-                boxMax = glm::vec3( 29.0f, 20.0f, 29.0f);
+                boxMax = glm::vec3( 29.0f, 20.0f, 32.0f);
             }
             else if (selectedView != SIDE_VIEW)       // room 1 and room 2 next to each other
             {
