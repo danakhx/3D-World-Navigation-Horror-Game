@@ -131,7 +131,7 @@ namespace
                axisCorrection;
     }
 }
-
+using namespace glm;
 int main()
 {
     if (!glfwInit())
@@ -216,7 +216,7 @@ int main()
     const std::string jokerAnimationsPath =
         RESOURCES_DIR "models/joker/animations/";
 
-   
+
     JokerCinematic joker(jokerPath, jokerAnimationsPath, audioManager);
     const glm::mat4 jokerCharacterTransform =
     joker.IsValid()
@@ -255,7 +255,7 @@ int main()
             << std::endl;
             // Calculate the initial lying pose and keep it there.
             BakedAnimator layingPoseAnimator(layingPoseModel, layingPoseClip);
-            
+
             //keda odam el bab// Scale the character consistently with the existing Joker model.
             const glm::mat4 layingPoseCharacterTransform =
                 BuildCharacterTransform(layingPoseModel);
@@ -408,6 +408,20 @@ int main()
     bool horrorOn = false;
     bool horrorKeyWasDown = false;
     float horrorTime = 0.0f;
+    bool room2CrowbarAudioStarted = false;
+
+
+    // Room 2 crowbar cinematic camera.
+    int room2CrowbarCameraPhase = 0;
+    float room2CrowbarCameraTimer = 0.0f;
+
+    vec3 room2CrowbarCameraOriginalPosition(0.0f);
+    vec3 room2CrowbarCameraOriginalTarget(0.0f);
+    vec3 room2CrowbarCameraOriginalUp(0.0f, 1.0f, 0.0f);
+
+    bool room2CrowbarOriginalOrthographic = false;
+    float room2CrowbarOriginalHalfHeight = 1.0f;
+    float room2CrowbarOriginalFOV = radians(45.0f);
     CameraControls cameraControls;
     // Room 1 horror camera sequence.
     int layingPoseCameraPhase = 0;
@@ -427,7 +441,7 @@ int main()
     float presetCameraYaw = playerYaw;
     int previousPresetScene = currentScene;
     int previousPresetRoom = scene2.currentRoom;
-    
+
 
     std::cout << "\nPLAYER MOVEMENT READY"
               << "\n  W / S: move forward / backward"
@@ -495,7 +509,7 @@ if (lightKeyDown && !lightKeyWasDown)
 
 lightKeyWasDown = lightKeyDown;
 
-        // H toggles all horror effects (joker is the best btw) 
+        // H toggles all horror effects (joker is the best btw)
         bool horrorKeyDown = glfwGetKey(window, GLFW_KEY_H) == GLFW_PRESS;
 
         if (horrorKeyDown && !horrorKeyWasDown)
@@ -517,6 +531,25 @@ lightKeyWasDown = lightKeyDown;
 
                 std::cout << "[H HORROR] Starting Room 1 camera reveal."
                         << std::endl;
+            }
+            // Room 2 crowbar horror audio.
+            if (horrorOn && currentScene == 2 && scene2.currentRoom == 2)
+            {   room2CrowbarCameraPhase = 1;
+                room2CrowbarCameraTimer = 0.0f;
+                room2CrowbarAudioStarted = audioManager.PlayDialogue(
+                    RESOURCES_DIR "audio/moonknight.mp3"
+                );
+
+                std::cout << "[ROOM 2 HORROR] Crowbar audio "
+                        << (room2CrowbarAudioStarted ? "started." : "failed.")
+                        << std::endl;
+            }
+            else if (!horrorOn && room2CrowbarAudioStarted)
+            {
+                audioManager.StopDialogue();
+                room2CrowbarAudioStarted = false;
+                room2CrowbarCameraPhase = 0;
+                room2CrowbarCameraTimer = 0.0f;
             }
         }
 
@@ -542,7 +575,7 @@ lightKeyWasDown = lightKeyDown;
             (currentScene == 2 && scene2.IsDoorShotPlaying());
 
         // Camera controls are disabled while a cinematic or interaction shot owns the camera.
-        if (!joker.LocksPlayer() &&!jokerStartRequested &&!focusShot &&layingPoseCameraPhase == 0)
+        if (!joker.LocksPlayer() &&!jokerStartRequested &&!focusShot &&layingPoseCameraPhase == 0 && room2CrowbarCameraPhase == 0)
         {
             // Let ImGui handle keyboard input while one of its widgets is using it.
             if (!ImGui::GetIO().WantCaptureKeyboard)
@@ -566,7 +599,7 @@ lightKeyWasDown = lightKeyDown;
         const float cameraSin = std::sin(cameraYaw);
         const glm::vec3 cameraForward(cameraSin, 0.0f, cameraCos);
         const glm::vec3 cameraRight(-cameraCos, 0.0f, cameraSin);
-        
+
         // in the TOP / FRONT / SIDE views, WASD follows the screen
         float moveYaw = cameraYaw;
         const CameraView moveView = cameraControls.GetCurrentView();
@@ -582,7 +615,7 @@ lightKeyWasDown = lightKeyDown;
         const glm::vec3 moveRight(-std::cos(moveYaw), 0.0f, std::sin(moveYaw));
 
         bool isActuallyMoving = false;
-        if (!joker.LocksPlayer() && !jokerStartRequested && !focusShot &&layingPoseCameraPhase == 0)
+        if (!joker.LocksPlayer() && !jokerStartRequested && !focusShot &&layingPoseCameraPhase == 0 && room2CrowbarCameraPhase == 0)
         {
             float forwardInput = 0.0f;
             float strafeInput = 0.0f;
@@ -662,7 +695,7 @@ lightKeyWasDown = lightKeyDown;
 
         if (eKeyDown && !eKeyWasDown && currentScene == 1 && scene1.IsNearCat(playerPosition, playerYaw))
             scene1.PressCat();
-        
+
         if (eKeyDown && !eKeyWasDown && currentScene == 1 && scene1.IsNearGate(playerPosition, playerYaw))
             scene1.PressGate(playerPosition);
 
@@ -674,7 +707,7 @@ lightKeyWasDown = lightKeyDown;
 
         eKeyWasDown = eKeyDown;
 
-        scene1.Update(deltaTime, playerPosition); 
+        scene1.Update(deltaTime, playerPosition);
         scene2.Update(deltaTime);
 
         if (currentScene == 1 && scene1.IsInside(playerPosition))
@@ -685,7 +718,7 @@ lightKeyWasDown = lightKeyDown;
             cameraYaw = 0.0f;       // camera behind him
             std::cout << "Entered the asylum -> scene 2\n";
         }
-        // walking through a room door inside 
+        // walking through a room door inside
         if (currentScene == 2 && scene2.TryUseDoor(playerPosition, playerYaw))
             cameraYaw = playerYaw;      // camera behind him in the new room
              const bool tKeyDown = glfwGetKey(window, GLFW_KEY_T) == GLFW_PRESS;
@@ -801,7 +834,7 @@ lightKeyWasDown = lightKeyDown;
         glm::vec3 clipPlaneNormal(0.0f);
         float clipPlaneOffset = 0.0f;
 
-        
+
         // where room 2 goes so its door touches room 1's door (TOP and FRONT views)
         glm::mat4 room2Place = glm::mat4(1.0f);
         room2Place = glm::translate(room2Place, glm::vec3(13.0f, 0.0f, 1.4f));
@@ -966,7 +999,7 @@ lightKeyWasDown = lightKeyDown;
             cameraPosition += shake;
             cameraTarget += shake * 0.25f;
         }
-            
+
         // =============================================
         // ROOM 1 HORROR CAMERA SEQUENCE
         // =============================================
@@ -1078,9 +1111,224 @@ lightKeyWasDown = lightKeyDown;
                         << std::endl;
             }
         }
+                    // =============================================
+            // ROOM 2 CROWBAR CAMERA CINEMATIC
+            // =============================================
+
+            const vec3 crowbarStart(0.95f, 0.032f, 1.1f);
+            const vec3 crowbarEnd(2.1f, 0.032f, 2.55f);
+
+            const vec3 crowbarCameraOffset(-0.78f, 0.65f, -0.85f);
+            const vec3 crowbarTargetOffset(0.0f, 0.06f, 0.0f);
+
+            // Camera position for the close pass over Robin.
+            const vec3 robinCameraPosition(4.2f, 1.8f, 2.0f);
+            const vec3 robinCameraTarget(3.0f, 0.42f, 3.0f);
+
+            if (room2CrowbarCameraPhase == 1)
+            {
+                // Remember Batman's current camera before taking control.
+                room2CrowbarCameraOriginalPosition = cameraPosition;
+                room2CrowbarCameraOriginalTarget = cameraTarget;
+                room2CrowbarCameraOriginalUp = cameraUp;
+
+                room2CrowbarOriginalOrthographic = useOrthographicProjection;
+                room2CrowbarOriginalHalfHeight = orthographicHalfHeight;
+                room2CrowbarOriginalFOV = renderFieldOfView;
+
+                room2CrowbarCameraTimer = 0.0f;
+                room2CrowbarCameraPhase = 2;
+
+                std::cout << "[ROOM 2 CAMERA] Starting close-up."
+                << "\nOriginal position: "
+                << room2CrowbarCameraOriginalPosition.x << ", "
+                << room2CrowbarCameraOriginalPosition.y << ", "
+                << room2CrowbarCameraOriginalPosition.z
+                << "\nTarget: "
+                << room2CrowbarCameraOriginalTarget.x << ", "
+                << room2CrowbarCameraOriginalTarget.y << ", "
+                << room2CrowbarCameraOriginalTarget.z
+                << std::endl;
+            }
+
+            if (room2CrowbarCameraPhase > 0)
+            {
+                // Cinematic uses a perspective camera.
+                useOrthographicProjection = false;
+                cameraUp = vec3(0.0f, 1.0f, 0.0f);
+
+                // PHASE 2: Move from Batman's view to the crowbar close-up.
+                if (room2CrowbarCameraPhase == 2)
+                {
+                    room2CrowbarCameraTimer += deltaTime;
+
+                    float progress = room2CrowbarCameraTimer / 1.0f;
+                    if (progress > 1.0f)
+                        progress = 1.0f;
+
+                    float eased = progress * progress * (3.0f - 2.0f * progress);
+
+                    vec3 closePosition = crowbarStart + crowbarCameraOffset;
+                    vec3 closeTarget = crowbarStart + crowbarTargetOffset;
+
+                    cameraPosition = mix(
+                        room2CrowbarCameraOriginalPosition,
+                        closePosition,
+                        eased
+                    );
+
+                    cameraTarget = mix(
+                        room2CrowbarCameraOriginalTarget,
+                        closeTarget,
+                        eased
+                    );
+
+                    renderFieldOfView = mix(
+                        room2CrowbarOriginalFOV,
+                       radians(42.0f),
+                        eased
+                    );
+
+                    if (progress >= 1.0f)
+                    {
+                        room2CrowbarCameraPhase = 3;
+                        room2CrowbarCameraTimer = 0.0f;
+                    }
+                }
+
+                // PHASE 3: Follow the actual crowbar movement.
+                else if (room2CrowbarCameraPhase == 3)
+                {
+                    float moveProgress = (horrorTime - 1.0f) / 3.0f;
+
+                    if (moveProgress < 0.0f)
+                        moveProgress = 0.0f;
+
+                    if (moveProgress > 1.0f)
+                        moveProgress = 1.0f;
+
+                    moveProgress = moveProgress * moveProgress *
+                        (3.0f - 2.0f * moveProgress);
+
+                    vec3 currentCrowbarPosition = mix(
+                        crowbarStart,
+                        crowbarEnd,
+                        moveProgress
+                    );
+
+                    cameraPosition = currentCrowbarPosition + crowbarCameraOffset;
+                    cameraTarget = currentCrowbarPosition + crowbarTargetOffset;
+
+                    renderFieldOfView = radians(42.0f);
+
+                    if (horrorTime >= 4.0f)
+                    {
+                        room2CrowbarCameraPhase = 4;
+                        room2CrowbarCameraTimer = 0.0f;
+                    }
+                }
+
+                // PHASE 4: Move from the crowbar toward Robin.
+                else if (room2CrowbarCameraPhase == 4)
+                {
+                    room2CrowbarCameraTimer += deltaTime;
+
+                    float progress = room2CrowbarCameraTimer / 1.4f;
+                    if (progress > 1.0f)
+                        progress = 1.0f;
+
+                    float eased = progress * progress * (3.0f - 2.0f * progress);
+
+                    vec3 crowbarEndCamera = crowbarEnd + crowbarCameraOffset;
+                    vec3 crowbarEndTarget = crowbarEnd + crowbarTargetOffset;
+
+                    cameraPosition = mix(
+                        crowbarEndCamera,
+                        robinCameraPosition,
+                        eased
+                    );
+
+                    cameraTarget = mix(
+                        crowbarEndTarget,
+                        robinCameraTarget,
+                        eased
+                    );
+
+                    renderFieldOfView = radians(40.0f);
+
+                    if (progress >= 1.0f)
+                    {
+                        room2CrowbarCameraPhase = 5;
+                        room2CrowbarCameraTimer = 0.0f;
+                        std::cout << "[ROOM 2 CAMERA] Close-up finished. Following crowbar."
+                        << std::endl;
+                    }
+                }
+
+                // PHASE 5: Hold the view on Robin.
+                else if (room2CrowbarCameraPhase == 5)
+                {
+                    cameraPosition = robinCameraPosition;
+                    cameraTarget = robinCameraTarget;
+                    renderFieldOfView = radians(40.0f);
+
+                    room2CrowbarCameraTimer += deltaTime;
+
+                    if (room2CrowbarCameraTimer >= 1.0f)
+                    {
+                        room2CrowbarCameraPhase = 6;
+                        room2CrowbarCameraTimer = 0.0f;
+                    }
+                }
+
+                // PHASE 6: Return smoothly to Batman's original camera.
+                else if (room2CrowbarCameraPhase == 6)
+                {
+                    room2CrowbarCameraTimer += deltaTime;
+
+                    float progress = room2CrowbarCameraTimer / 1.4f;
+                    if (progress > 1.0f)
+                        progress = 1.0f;
+
+                    float eased = progress * progress * (3.0f - 2.0f * progress);
+
+                    cameraPosition = mix(
+                        robinCameraPosition,
+                        room2CrowbarCameraOriginalPosition,
+                        eased
+                    );
+
+                    cameraTarget = mix(
+                        robinCameraTarget,
+                        room2CrowbarCameraOriginalTarget,
+                        eased
+                    );
+
+                    renderFieldOfView = mix(
+                        radians(40.0f),
+                        room2CrowbarOriginalFOV,
+                        eased
+                    );
+
+                    if (progress >= 1.0f)
+                    {
+                        cameraPosition = room2CrowbarCameraOriginalPosition;
+                        cameraTarget = room2CrowbarCameraOriginalTarget;
+                        cameraUp = room2CrowbarCameraOriginalUp;
+
+                        useOrthographicProjection = room2CrowbarOriginalOrthographic;
+                        orthographicHalfHeight = room2CrowbarOriginalHalfHeight;
+                        renderFieldOfView = room2CrowbarOriginalFOV;
+
+                        room2CrowbarCameraPhase = 0;
+                        room2CrowbarCameraTimer = 0.0f;
 
 
-                glm::mat4 view = glm::lookAt(
+                    }
+                }
+            }
+
+            glm::mat4 view = glm::lookAt(
             cameraPosition, cameraTarget, cameraUp
         );
         // TOP and FRONT inside show both rooms: room 2 moves next to room 1
@@ -1125,7 +1373,7 @@ lightKeyWasDown = lightKeyDown;
         shader.setMat4("projection", projection);
         shader.setVec3("cameraPosition", cameraPosition);
 
-        // moonlight meowwwwwww 
+        // moonlight meowwwwwww
 shader.setVec3("moonDirection", glm::vec3(0.35f, -0.85f, -0.45f));
 shader.setVec3("moonAmbient", glm::vec3(0.12f, 0.14f, 0.18f));
 shader.setVec3("moonColor", glm::vec3(0.25f, 0.30f, 0.40f));
