@@ -228,6 +228,45 @@ int main()
         std::cerr << "JOKER SETUP FAILED. Check the FBX import messages above.\n";
     }
 
+    // Separate Room 1 Male Laying Pose model.
+    const std::string layingPosePath =RESOURCES_DIR "models/joker/source/Male_Laying_Pose.fbx";
+
+    Model layingPoseModel(layingPosePath);
+
+    // Load the animation data from the same FBX.
+    // An empty animation name selects the first available animation.
+    AnimationClip layingPoseClip(layingPosePath, "");
+
+    // Print information so we can verify the imported model.
+    std::cout << "\n========== ROOM 1 LAYING POSE CHECK =========="
+            << "\nModel path: " << layingPosePath
+            << "\nLoaded meshes: " << layingPoseModel.meshes.size()
+            << "\nWeighted bones: " << layingPoseModel.boneInfo.size()
+            << "\nAnimation valid: "
+            << (layingPoseClip.IsValid() ? "YES" : "NO")
+            << "\nAnimation name: "
+            << (layingPoseClip.IsValid()
+                ? layingPoseClip.GetName()
+                : "Unavailable")
+            << "\nAnimation channels: " << layingPoseClip.GetChannelCount()
+            << "\nAnimation duration: "
+            << layingPoseClip.GetDurationSeconds() << " seconds"
+            << "\n==============================================="
+            << std::endl;
+            // Calculate the initial lying pose and keep it there.
+            BakedAnimator layingPoseAnimator(layingPoseModel, layingPoseClip);
+            
+            //keda odam el bab// Scale the character consistently with the existing Joker model.
+            const glm::mat4 layingPoseCharacterTransform =
+                BuildCharacterTransform(layingPoseModel);
+
+            // Position the figure 1.2 units in front of Room 1's door.
+            const glm::vec3 layingPosePosition(4.49f, 0.0f, 1.4f);
+
+            const glm::mat4 layingPoseWorldTransform = glm::translate(glm::mat4(1.0f), layingPosePosition) *
+            glm::rotate(glm::mat4(1.0f),glm::radians(-90.0f),glm::vec3(0.0f, 1.0f, 0.0f)) *layingPoseCharacterTransform;
+            const std::string layingPoseVoicePath = RESOURCES_DIR "models/joker/animations/LayingPoseVoice.mp3";
+
     Scene1 scene1;
     Scene2 scene2;
     int currentScene=1;
@@ -237,6 +276,9 @@ int main()
     GLuint boneTexture = 0;
     GLuint jokerBoneBuffer = 0;
     GLuint jokerBoneTexture = 0;
+    //el oda horo
+    GLuint layingPoseBoneBuffer = 0;
+    GLuint layingPoseBoneTexture = 0;
 
     const auto& initialMatrices = animator.GetFinalBoneMatrices();
     const GLsizeiptr boneBufferBytes = static_cast<GLsizeiptr>(
@@ -258,7 +300,7 @@ int main()
     glTexBuffer(GL_TEXTURE_BUFFER, GL_RGBA32F, boneBuffer);
     glActiveTexture(GL_TEXTURE0);
     glBindBuffer(GL_TEXTURE_BUFFER, 0);
-    if (joker.IsValid())
+    if (joker.IsValid()) //da el joker buffer
     {
         const auto& initialJokerMatrices = joker.GetBoneMatrices();
         const GLsizeiptr jokerBufferBytes = static_cast<GLsizeiptr>(
@@ -287,6 +329,46 @@ int main()
 
         glActiveTexture(GL_TEXTURE0);
         glBindBuffer(GL_TEXTURE_BUFFER, 0);
+    }
+
+        // Create a separate GPU buffer for the Room 1 laying pose.
+    const auto& initialLayingPoseMatrices =
+        layingPoseAnimator.GetFinalBoneMatrices();
+
+    if (!initialLayingPoseMatrices.empty())
+    {
+        const GLsizeiptr layingPoseBufferBytes =
+            static_cast<GLsizeiptr>(
+                initialLayingPoseMatrices.size() * sizeof(glm::mat4)
+            );
+
+        glGenBuffers(1, &layingPoseBoneBuffer);
+        glBindBuffer(GL_TEXTURE_BUFFER, layingPoseBoneBuffer);
+
+        glBufferData(
+            GL_TEXTURE_BUFFER,
+            layingPoseBufferBytes,
+            initialLayingPoseMatrices.data(),
+            GL_STATIC_DRAW
+        );
+
+        glGenTextures(1, &layingPoseBoneTexture);
+        glActiveTexture(GL_TEXTURE2);
+        glBindTexture(GL_TEXTURE_BUFFER, layingPoseBoneTexture);
+
+        glTexBuffer(
+            GL_TEXTURE_BUFFER,
+            GL_RGBA32F,
+            layingPoseBoneBuffer
+        );
+
+        glActiveTexture(GL_TEXTURE0);
+        glBindBuffer(GL_TEXTURE_BUFFER, 0);
+
+        std::cout << "\nROOM 1 LAYING POSE GPU BUFFER READY"
+                  << "\nBone matrices uploaded: "
+                  << initialLayingPoseMatrices.size()
+                  << std::endl;
     }
 
     shader.use();
@@ -327,6 +409,16 @@ int main()
     bool horrorKeyWasDown = false;
     float horrorTime = 0.0f;
     CameraControls cameraControls;
+    // Room 1 horror camera sequence.
+    int layingPoseCameraPhase = 0;
+    // 0 = inactive, 1 = waiting to capture the original view,
+    // 2 = turning toward Joker, 3 = playing audio, 4 = returning.
+
+    float layingPoseCameraTimer = 0.0f;
+
+    // Remember where the camera was looking before the sequence.
+    glm::vec3 layingPoseCameraOriginalTarget(0.0f);
+
 
     // Preset camera orientation is captured when the user changes views.
     // It must not continuously follow playerYaw, otherwise turning Batman
@@ -407,7 +499,26 @@ lightKeyWasDown = lightKeyDown;
         bool horrorKeyDown = glfwGetKey(window, GLFW_KEY_H) == GLFW_PRESS;
 
         if (horrorKeyDown && !horrorKeyWasDown)
+        {
             horrorOn = !horrorOn;
+
+            // Start the camera reveal only when entering Horror Mode in Room 1.
+            if (
+                horrorOn &&
+                currentScene == 2 &&
+                scene2.currentRoom == 1 &&
+                !joker.LocksPlayer() &&
+                !scene2.IsDoorShotPlaying() &&
+                layingPoseCameraPhase == 0
+            )
+            {
+                layingPoseCameraPhase = 1;
+                layingPoseCameraTimer = 0.0f;
+
+                std::cout << "[H HORROR] Starting Room 1 camera reveal."
+                        << std::endl;
+            }
+        }
 
         horrorKeyWasDown = horrorKeyDown;
 
@@ -431,7 +542,7 @@ lightKeyWasDown = lightKeyDown;
             (currentScene == 2 && scene2.IsDoorShotPlaying());
 
         // Camera controls are disabled while a cinematic or interaction shot owns the camera.
-        if (!joker.LocksPlayer() && !jokerStartRequested && !focusShot)
+        if (!joker.LocksPlayer() &&!jokerStartRequested &&!focusShot &&layingPoseCameraPhase == 0)
         {
             // Let ImGui handle keyboard input while one of its widgets is using it.
             if (!ImGui::GetIO().WantCaptureKeyboard)
@@ -471,7 +582,7 @@ lightKeyWasDown = lightKeyDown;
         const glm::vec3 moveRight(-std::cos(moveYaw), 0.0f, std::sin(moveYaw));
 
         bool isActuallyMoving = false;
-        if (!joker.LocksPlayer() && !jokerStartRequested && !focusShot)
+        if (!joker.LocksPlayer() && !jokerStartRequested && !focusShot &&layingPoseCameraPhase == 0)
         {
             float forwardInput = 0.0f;
             float strafeInput = 0.0f;
@@ -514,7 +625,7 @@ lightKeyWasDown = lightKeyDown;
         // If J was pressed, capture the live third-person view as the starting
         // camera pose. The cinematic will zoom from this exact position, rather
         // than snapping to a hand-authored camera location.
-        if (jokerStartRequested && joker.IsValid() && !joker.HasStarted())
+        if (jokerStartRequested && joker.IsValid() && !joker.HasStarted() && layingPoseCameraPhase == 0)
         {
             const glm::vec3 startCameraTarget =
                 playerPosition + glm::vec3(0.0f, 0.92f, 0.0f);
@@ -558,7 +669,7 @@ lightKeyWasDown = lightKeyDown;
         if (eKeyDown && !eKeyWasDown && currentScene == 1 && scene1.IsNearTrash(playerPosition, playerYaw))
             scene1.PressTrash();
 
-        if (eKeyDown && !eKeyWasDown && currentScene == 2)
+        if (eKeyDown && !eKeyWasDown && currentScene == 2 && layingPoseCameraPhase == 0)
             scene2.PressE(playerPosition, playerYaw);
 
         eKeyWasDown = eKeyDown;
@@ -578,7 +689,7 @@ lightKeyWasDown = lightKeyDown;
         if (currentScene == 2 && scene2.TryUseDoor(playerPosition, playerYaw))
             cameraYaw = playerYaw;      // camera behind him in the new room
              const bool tKeyDown = glfwGetKey(window, GLFW_KEY_T) == GLFW_PRESS;
-        if (tKeyDown && !tKeyWasDown && !focusShot && !joker.LocksPlayer())
+        if (tKeyDown && !tKeyWasDown && !focusShot && !joker.LocksPlayer() && layingPoseCameraPhase == 0)
         {
             if (currentScene == 1)
             {
@@ -855,6 +966,120 @@ lightKeyWasDown = lightKeyDown;
             cameraPosition += shake;
             cameraTarget += shake * 0.25f;
         }
+            
+        // =============================================
+        // ROOM 1 HORROR CAMERA SEQUENCE
+        // =============================================
+
+        const glm::vec3 layingPoseFocusTarget =
+            layingPosePosition + glm::vec3(0.0f, 0.9f, 0.0f);
+
+        // PHASE 1: Capture the player's original camera view.
+        if (layingPoseCameraPhase == 1)
+        {
+            layingPoseCameraOriginalTarget = cameraTarget;
+            layingPoseCameraTimer = 0.0f;
+
+            layingPoseCameraPhase = 2;
+
+            std::cout << "[H HORROR] Original camera view captured."
+                    << std::endl;
+        }
+
+        // PHASE 2: Smoothly turn the camera toward the seated figure.
+        if (layingPoseCameraPhase == 2)
+        {
+            layingPoseCameraTimer += deltaTime;
+
+            const float turnDuration = 1.25f;
+
+            const float progress = std::clamp(
+                layingPoseCameraTimer / turnDuration,
+                0.0f,
+                1.0f
+            );
+
+            // Smooth acceleration and deceleration.
+            const float easedProgress =
+                progress * progress * (3.0f - 2.0f * progress);
+
+            cameraTarget = glm::mix(
+                layingPoseCameraOriginalTarget,
+                layingPoseFocusTarget,
+                easedProgress
+            );
+
+            // Camera has reached Joker. Now start the voice.
+            if (progress >= 1.0f)
+            {
+                cameraTarget = layingPoseFocusTarget;
+                layingPoseCameraTimer = 0.0f;
+
+                if (audioManager.PlayDialogue(layingPoseVoicePath))
+                {
+                    layingPoseCameraPhase = 3;
+
+                    std::cout << "[H HORROR] Joker voice started."
+                            << std::endl;
+                }
+                else
+                {
+                    // If audio cannot play, still restore the camera.
+                    layingPoseCameraPhase = 4;
+                }
+            }
+        }
+
+        // PHASE 3: Keep the camera focused while the audio plays.
+        else if (layingPoseCameraPhase == 3)
+        {
+            cameraTarget = layingPoseFocusTarget;
+
+            if (audioManager.IsDialogueFinished())
+            {
+                layingPoseCameraPhase = 4;
+                layingPoseCameraTimer = 0.0f;
+
+                std::cout << "[H HORROR] Joker voice finished."
+                        << std::endl;
+            }
+        }
+
+        // PHASE 4: Smoothly restore the original camera view.
+        else if (layingPoseCameraPhase == 4)
+        {
+            layingPoseCameraTimer += deltaTime;
+
+            const float returnDuration = 1.25f;
+
+            const float progress = std::clamp(
+                layingPoseCameraTimer / returnDuration,
+                0.0f,
+                1.0f
+            );
+
+            const float easedProgress =
+                progress * progress * (3.0f - 2.0f * progress);
+
+            cameraTarget = glm::mix(
+                layingPoseFocusTarget,
+                layingPoseCameraOriginalTarget,
+                easedProgress
+            );
+
+            if (progress >= 1.0f)
+            {
+                cameraTarget = layingPoseCameraOriginalTarget;
+
+                layingPoseCameraPhase = 0;
+                layingPoseCameraTimer = 0.0f;
+
+                std::cout << "[H HORROR] Original camera view restored."
+                        << std::endl;
+            }
+        }
+
+
                 glm::mat4 view = glm::lookAt(
             cameraPosition, cameraTarget, cameraUp
         );
@@ -1080,6 +1305,25 @@ shader.setFloat("spotOuter", std::cos(glm::radians(28.0f)));
             shader.setMat4("model", jokerTransform);
             joker.GetModel().Draw(shader);
         }
+        // Display the Male Laying Pose only in Room 1 when Horror Mode is ON.
+        if (
+            horrorOn &&
+            currentScene == 2 &&
+            scene2.currentRoom == 1 &&
+            !layingPoseModel.meshes.empty() &&
+            layingPoseBoneTexture != 0
+        )
+        {
+            // Use the laying pose character's own bone matrices.
+            glActiveTexture(GL_TEXTURE2);
+            glBindTexture(GL_TEXTURE_BUFFER, layingPoseBoneTexture);
+            glActiveTexture(GL_TEXTURE0);
+
+            shader.setBool("useSkinning", true);
+            shader.setMat4("model", layingPoseWorldTransform);
+
+            layingPoseModel.Draw(shader);
+        }
          // controls display (3alashan nefham meen raye7 fen)
         ImGui::SetNextWindowPos(
             ImVec2(15.0f, ImGui::GetIO().DisplaySize.y - 15.0f),
@@ -1123,7 +1367,8 @@ shader.setFloat("spotOuter", std::cos(glm::radians(28.0f)));
     glDeleteBuffers(1, &boneBuffer);
     glDeleteTextures(1, &jokerBoneTexture);
     glDeleteBuffers(1, &jokerBoneBuffer);
-
+     glDeleteTextures(1, &layingPoseBoneTexture);
+     glDeleteBuffers(1, &layingPoseBoneBuffer);
     // Shut down ImGui while the GLFW window and OpenGL context still exist.
     ImGui_ImplOpenGL3_Shutdown();
     ImGui_ImplGlfw_Shutdown();
