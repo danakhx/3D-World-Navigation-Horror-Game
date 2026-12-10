@@ -307,7 +307,7 @@ int main()
 
     // Player-controller state. The temporary square boundary gives this
     // movement test a defined play area until the imported asylum scenes exist.
-    glm::vec3 playerPosition(0.0f, 0.0f, -1.4f);
+    glm::vec3 playerPosition(0.0f, 0.0f, -7.4f);
     float playerYaw = 0.0f;                 // Batman faces local +Z initially.
     float cameraYaw = 0.0f;                 // Camera starts behind him.
     float cameraPitchDegrees = 14.0f;
@@ -590,7 +590,7 @@ lightKeyWasDown = lightKeyDown;
             else
             {
                 currentScene = 1;
-                playerPosition = glm::vec3(0.0f, 0.0f, -1.4f);   // same start as when the game opens
+                playerPosition = glm::vec3(0.0f, 0.0f, -7.4f);   // same start as when the game opens
                 std::cout << "T -> scene 1 (outside)\n";
             }
             playerYaw = 0.0f;      // face forward
@@ -757,7 +757,7 @@ lightKeyWasDown = lightKeyDown;
             if (currentScene == 1)                    // the whole yard + the building
             {
                 boxMin = glm::vec3(-29.0f, 0.0f, -29.0f);
-                boxMax = glm::vec3( 29.0f, 20.0f, 32.0f);
+                boxMax = glm::vec3( 29.0f, 20.0f, 35.0f);
             }
             else if (selectedView != SIDE_VIEW)       // room 1 and room 2 next to each other
             {

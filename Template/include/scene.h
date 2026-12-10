@@ -110,13 +110,13 @@ public:
     float streetLampRadius=0.3f;
 
     //fence and gate
-    glm::vec3 gatePosition = glm::vec3(0.0f, 0.0f, 8.6f);   // middle of the gate
+    glm::vec3 gatePosition = glm::vec3(0.0f, 0.0f, 2.6f);   // middle of the gate
     float gateReach = 2.0f;          // how close batman has to be
     float gateViewAngle = 50.0f;     // how far batman can look away from the gate
 
 
     //tree and trash
-    glm::vec3 treePosition= glm::vec3(-9.3f, 0.0f, 10.9f);
+    glm::vec3 treePosition= glm::vec3(-10.5f, 0.0f, 10.5f);
     float treeRadius= 0.4f; //only wood blocks batman leaves are fine
     glm::vec3 trashPosition=glm::vec3(-5.5f,0.0f,13.0f);
     float trashRadius= 0.4f;
@@ -187,7 +187,7 @@ public:
 
     //street lamps POSITION CALCULATION
     glm::vec3 streetLampPos(int i) const{
-        return glm::vec3(-25.5f + streetLampSpacing*i, 0.0f, 7.0f);
+        return glm::vec3(-25.5f + streetLampSpacing*i, 0.0f, 1.0f);
     }
 
     //to walk UP the stairs far2 Z height
@@ -222,12 +222,12 @@ public:
         if(glm::length(glm::vec2(p.x-sign.x, p.z-sign.z))< 0.2f+playerRadius)
             return true;
         // front fence can only walk thru gate and when its open
-                if(std::fabs(p.z-(glm::vec3(0.0f, 0.0f, 8.6f)).z)<playerRadius && ax<12.9f+playerRadius){
+        if(std::fabs(p.z-(glm::vec3(0.0f, 0.0f, 2.6f)).z)<playerRadius && ax<17.0f+playerRadius){
             if(!(IsGateOpen() && ax<=0.45f))
                 return true;
         }
         // side fences
-        if(std::fabs(ax-12.9f)<playerRadius && p.z>(glm::vec3(0.0f, 0.0f, 8.6f)).z-playerRadius && p.z<31.2f)
+        if(std::fabs(ax-17.0f)<playerRadius && p.z>(glm::vec3(0.0f, 0.0f, 2.6f)).z-playerRadius && p.z<34.0f)
             return true;
         if(IsDoorOpen() && ax<=doorHalfWidth && p.z>wallZ)
             return p.z > insideZ+0.5f;
@@ -479,7 +479,7 @@ void Draw(Shader& shader, bool horrorOn = false, float horrorTime = 0.0f)    {
 
         //FENCE AND GATE tazbetet el rasm
         shader.setBool("cutOut", true); //to see thru it
-        glm::mat4 gateTransform = glm::translate(glm::mat4(1.0f), glm::vec3(0.0f, 0.0f, 8.6f)); //mid gate fence around
+        glm::mat4 gateTransform = glm::translate(glm::mat4(1.0f), glm::vec3(0.0f, 0.0f, 2.6f)); //mid gate fence around
         shader.setMat4("model", gateTransform);
         fence.Draw(shader);
         gateFrame.Draw(shader);
