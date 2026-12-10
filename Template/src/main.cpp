@@ -427,7 +427,7 @@ lightKeyWasDown = lightKeyDown;
         jokerKeyWasDown = jokerKeyDown;
         //camera shot is playing?
         const bool focusShot =
-            (currentScene == 1 && (scene1.IsCatPlaying() || scene1.IsSwitchShotPlaying() || scene1.IsGateShotPlaying())) ||
+            (currentScene == 1 && (scene1.IsCatPlaying() || scene1.IsSwitchShotPlaying() || scene1.IsGateShotPlaying() || scene1.IsTrashPlaying())) ||
             (currentScene == 2 && scene2.IsDoorShotPlaying());
 
         // Camera controls are disabled while a cinematic or interaction shot owns the camera.
@@ -554,6 +554,9 @@ lightKeyWasDown = lightKeyDown;
         
         if (eKeyDown && !eKeyWasDown && currentScene == 1 && scene1.IsNearGate(playerPosition, playerYaw))
             scene1.PressGate(playerPosition);
+
+        if (eKeyDown && !eKeyWasDown && currentScene == 1 && scene1.IsNearTrash(playerPosition, playerYaw))
+            scene1.PressTrash();
 
         if (eKeyDown && !eKeyWasDown && currentScene == 2)
             scene2.PressE(playerPosition, playerYaw);
@@ -737,6 +740,10 @@ lightKeyWasDown = lightKeyDown;
                 scene1.SwitchCamera(cameraPosition, cameraTarget);
             if (currentScene == 1 && scene1.IsGateShotPlaying())
                 scene1.GateCamera(cameraPosition, cameraTarget);
+
+            if (currentScene == 1 && scene1.IsTrashPlaying())
+                scene1.TrashCamera(cameraPosition, cameraTarget);
+
             if (currentScene == 2 && scene2.IsDoorShotPlaying())
                 scene2.DoorCamera(cameraPosition, cameraTarget);
         }

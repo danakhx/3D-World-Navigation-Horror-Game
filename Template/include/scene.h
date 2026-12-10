@@ -59,6 +59,16 @@ private:
     float gateShotTime = 2.6f;
     float gateShotSide = -1.0f;      // which side batman is on -1 outside, 1 inside
 
+
+    //trash and tree
+    Model tree;
+    Model trashBody;
+    Model trashLid;
+    bool trashPlaying = false;
+    float trashTimer = 0.0f;
+    float trashTime = 3.2f;
+    float trashLidAngle = 0.0f;
+
 public:
     // so batman doesnt walk off edge
     float minX= -29.0f; // playable area; the ground extends beyond these limits
@@ -104,6 +114,15 @@ public:
     float gateReach = 2.0f;          // how close batman has to be
     float gateViewAngle = 50.0f;     // how far batman can look away from the gate
 
+
+    //tree and trash
+    glm::vec3 treePosition= glm::vec3(-9.3f, 0.0f, 10.9f);
+    float treeRadius= 0.4f; //only wood blocks batman leaves are fine
+    glm::vec3 trashPosition=glm::vec3(-5.5f,0.0f,13.0f);
+    float trashRadius= 0.4f;
+    float trashReach = 2.0f;         // how close batman has to be
+    float trashViewAngle = 45.0f;
+
     // loading everything in scene1 (outside)
     Scene1()
         : ground(RESOURCES_DIR "models/outsideground/plane.fbx"),
@@ -121,7 +140,10 @@ public:
         fence(RESOURCES_DIR "models/fence/fence.obj"),
         gateFrame(RESOURCES_DIR "models/gate/gate_frame.obj"),
         gateLeaf(RESOURCES_DIR "models/gate/gate_leaf.obj"),
-        speedSign(RESOURCES_DIR "models/speedsign/speedsign.obj")
+        speedSign(RESOURCES_DIR "models/speedsign/speedsign.obj"),
+        tree(RESOURCES_DIR "models/tree/tree.obj"),
+        trashBody(RESOURCES_DIR "models/trashcan/trashcan_body.obj"),
+        trashLid(RESOURCES_DIR "models/trashcan/trashcan_lid.obj")
     {
         // the cat's bones get their own buffer (same as batman and the joker in main.cpp)
         const auto& catBones = catAnimator.GetFinalBoneMatrices();
@@ -177,9 +199,16 @@ public:
     }
 
     // true if batman standing at p would be inside a wall
+    //HENA 3SHAN MAYKHBATSH FE HAGA THIS IS THE AREA HE CANNOT WALK THRU
     bool IsBlocked(const glm::vec3& p) const {
         // meow
         if (glm::length(glm::vec2(p.x - catPosition.x, p.z - catPosition.z)) < catRadius)
+            return true;
+        
+        if(glm::length(glm::vec2(p.x - treePosition.x, p.z - treePosition.z))< treeRadius + playerRadius) 
+            return true;   
+        
+        if (glm::length(glm::vec2(p.x - trashPosition.x, p.z - trashPosition.z)) < trashRadius + playerRadius)
             return true;
         
         for(int i=0; i<6; i++){
@@ -262,12 +291,12 @@ public:
         const glm::vec3 doorCameraPosition(0.06f, 2.0f, 10.8f);
         const glm::vec3 doorCameraTarget(0.06f, 1.8f, 15.4f);
 
-        // 0 = looking at the switch, 1 = looking at the door
+        // 0 = looking at the switch 1 = looking at the door
         const float toDoor = std::clamp((switchShotTimer - 0.7f) / 0.5f, 0.0f, 1.0f);
         const glm::vec3 shotPosition = glm::mix(switchCameraPosition, doorCameraPosition, toDoor);
         const glm::vec3 shotTarget = glm::mix(switchCameraTarget, doorCameraTarget, toDoor);
 
-        // 0 = normal camera, 1 = shot camera 
+        // 0 = normal camera 1 = shot camera 
         const float blend = std::clamp(std::min(switchShotTimer, switchShotTime - switchShotTimer) / 0.5f, 0.0f, 1.0f);
         cameraPosition = glm::mix(cameraPosition, shotPosition, blend);
         cameraTarget = glm::mix(cameraTarget, shotTarget, blend);
@@ -367,6 +396,16 @@ public:
                 catAnimator.Reset();   //stand still again
             }
         }
+        if (trashPlaying)
+        {
+            trashTimer += dt;
+            if (trashTimer >= trashTime)
+                trashPlaying = false;          // back to normal
+        }
+        const bool lidOpen = trashPlaying && trashTimer > 0.4f && trashTimer < 1.9f;
+        const float lidTarget = lidOpen ? 100.0f : 0.0f;
+        const float lidStep = 140.0f * dt;
+        trashLidAngle += std::clamp(lidTarget - trashLidAngle, -lidStep, lidStep);
     }
     
 
@@ -473,7 +512,58 @@ void Draw(Shader& shader, bool horrorOn = false, float horrorTime = 0.0f)    {
         shader.setMat4("model", catTransform);
         cat.Draw(shader);
         shader.setBool("useSkinning", false);
+
+        //TRASH AND TREE
+        shader.setMat4("model", glm::translate(glm::mat4(1.0f), treePosition));
+        tree.Draw(shader);
+        shader.setMat4("model", glm::translate(glm::mat4(1.0f), trashPosition));
+        trashBody.Draw(shader);
+        const glm::vec3 lidHinge(0.0f, 1.1f, 0.36f);      // back edge of the lid
+        glm::mat4 lidTransform = glm::translate(glm::mat4(1.0f), trashPosition + lidHinge);
+        lidTransform = glm::rotate(lidTransform, glm::radians(trashLidAngle), glm::vec3(1.0f, 0.0f, 0.0f));
+        lidTransform = glm::translate(lidTransform, -lidHinge);
+        shader.setMat4("model", lidTransform);
+        trashLid.Draw(shader);
     }
+
+    //HAGAT TRASHCAN INTERACTION
+    //TRASH CAN STUFF
+    bool IsNearTrash(const glm::vec3& playerPos, float playerYaw) const
+    {
+        glm::vec3 toTrash = trashPosition - playerPos;
+        toTrash.y = 0.0f;
+        const float distance = glm::length(toTrash);
+        if (distance > trashReach)
+            return false;
+        const glm::vec3 forward(std::sin(playerYaw), 0.0f, std::cos(playerYaw));   // where batman faces
+        return glm::dot(forward, toTrash / distance) >= std::cos(glm::radians(trashViewAngle));
+    }
+
+    void PressTrash()
+    {
+        if (trashPlaying)
+            return;               // already opening
+        trashPlaying = true;
+        trashTimer = 0.0f;
+    }
+
+    bool IsTrashPlaying() const
+    {
+        return trashPlaying;
+    }
+
+    // camera slides to the trash can watches the lid then slides back
+    void TrashCamera(glm::vec3& cameraPosition, glm::vec3& cameraTarget) const
+    {
+        const glm::vec3 trashCameraPosition = trashPosition + glm::vec3(0.9f, 1.9f, -2.0f);
+        const glm::vec3 trashCameraTarget = trashPosition + glm::vec3(0.0f, 1.0f, 0.0f);
+
+        // 0 = normal camera 1 = trash can camera
+        const float blend = std::clamp(std::min(trashTimer, trashTime - trashTimer) / 0.5f, 0.0f, 1.0f);
+        cameraPosition = glm::mix(cameraPosition, trashCameraPosition, blend);
+        cameraTarget = glm::mix(cameraTarget, trashCameraTarget, blend);
+    }
+
 
     //CAT STUFF
     bool IsNearCat(const glm::vec3& playerPos, float playerYaw) const
