@@ -3,7 +3,7 @@
 
 #ifndef SCENE2_H
 #define SCENE2_H
-
+#include "robin_character.h"
 #include <algorithm>
 #include <cmath>
 #include <glm/glm.hpp>
@@ -26,9 +26,10 @@ class Scene2
 private:
     Model room;             // room 1
     Model theRoom;          // room 2
-    Model crowbar;     // crowbar object   
-    Model robin; //jason todd guys
-    
+    Model crowbar;     // crowbar object
+
+    RobinCharacter robin;
+
     Model doorFrame;
     Model doorLeaf;
     Model doorway;          // black rectangle behind the door
@@ -281,7 +282,7 @@ void Draw(Shader& shader, bool cutawayView = false, bool horrorOn = false, float
     }
         else
         {
-            
+
             glm::mat4 roomScale = glm::scale(glm::mat4(1.0f), glm::vec3(2.4f, 1.0f, 2.4f));
             shader.setMat4("model", roomScale);
             if (!cutawayView)
@@ -350,9 +351,13 @@ void Draw(Shader& shader, bool cutawayView = false, bool horrorOn = false, float
         shader.setMat4("model", crowbarTransform);
         crowbar.Draw(shader);
 
-            shader.setMat4("model", chairTransform);            
+            shader.setMat4("model", chairTransform);
             theRoom.meshes[2].Draw(shader);   // chair
-        }  
+            if (horrorOn)
+            {
+                robin.Draw(shader);
+            }
+        }
         DrawDoor(shader, CurrentDoor());
     }
 };
