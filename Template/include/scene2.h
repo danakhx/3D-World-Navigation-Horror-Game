@@ -26,6 +26,9 @@ class Scene2
 private:
     Model room;             // room 1
     Model theRoom;          // room 2
+    Model crowbar;     // crowbar object   
+    Model robin; //jason todd guys
+    
     Model doorFrame;
     Model doorLeaf;
     Model doorway;          // black rectangle behind the door
@@ -106,6 +109,8 @@ public:
     Scene2()
         : room(RESOURCES_DIR "models/main_room/room.obj"),
           theRoom(RESOURCES_DIR "models/theroom/theRoom.obj"),
+          crowbar(RESOURCES_DIR "models/crowbar/source/Crowbar.FBX"),// crowbar initilaizer
+          robin(RESOURCES_DIR "models/robin/source/Dying.fbx"), //robin iniitalizer
           doorFrame(RESOURCES_DIR "models/roomdoor/door1_frame.obj"),
           doorLeaf(RESOURCES_DIR "models/roomdoor/door1_leaf.obj"),
           doorway(RESOURCES_DIR "models/doorway/doorway.obj"),
@@ -287,19 +292,67 @@ void Draw(Shader& shader, bool cutawayView = false, bool horrorOn = false, float
  // the chair turns slowly during horror
             glm::mat4 chairTransform(1.0f);
 
+            // Animate the crowbar sliding away from the chair during horror.
+
+            const glm::vec3 crowbarStart(0.95f, 0.032f, 1.1f);
+            const glm::vec3 crowbarEnd(2.1f, 0.032f, 2.55f);
+
+            float moveProgress = 0.0f;
+
             if (horrorOn)
             {
-                float turn = std::sin(horrorTime * 1.2f) * 10.0f;
-                chairTransform = glm::rotate(
-                    chairTransform,
-                    glm::radians(turn),
-                    glm::vec3(0.0f, 1.0f, 0.0f)
+                // Wait 1 second, then move over 3 seconds.
+                moveProgress = std::clamp(
+                    (horrorTime - 1.0f) / 3.0f,
+                    0.0f,
+                    1.0f
                 );
+
+                // Smooth the beginning and ending of the movement.
+                moveProgress = moveProgress * moveProgress *
+                    (3.0f - 2.0f * moveProgress);
             }
+
+            // Move the crowbar between its starting and ending positions.
+            glm::vec3 crowbarPosition = glm::mix(
+                crowbarStart,
+                crowbarEnd,
+                moveProgress
+            );
+
+            glm::mat4 crowbarTransform(1.0f);
+
+            crowbarTransform = glm::translate(
+                crowbarTransform,
+                crowbarPosition
+            );
+
+            // Slightly turn the crowbar as it moves.
+            crowbarTransform = glm::rotate(
+                crowbarTransform,
+                glm::radians(12.0f * moveProgress),
+                glm::vec3(0.0f, 1.0f, 0.0f)
+            );
+
+            // Keep it lying horizontally on the floor.
+            crowbarTransform = glm::rotate(
+                crowbarTransform,
+                glm::radians(90.0f),
+                glm::vec3(0.0f, 0.0f, 1.0f)
+            );
+
+            // Keep its imported scale.
+            crowbarTransform = glm::scale(
+                crowbarTransform,
+                glm::vec3(0.001f)
+            );
+
+        shader.setMat4("model", crowbarTransform);
+        crowbar.Draw(shader);
 
             shader.setMat4("model", chairTransform);            
             theRoom.meshes[2].Draw(shader);   // chair
-        }
+        }  
         DrawDoor(shader, CurrentDoor());
     }
 };
