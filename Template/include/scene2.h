@@ -28,9 +28,11 @@ private:
     Model wheelchair;  //ashan haythat fe room 1
     float wheelchairAnimationTime = -1.0f; //-1 ma3na eno not working
     Model theRoom;          // room 2
+    Model metalRack; //btban abl el crowbar
     Model crowbar;     // crowbar object
     Model blood; ///blod bas taht robin
     RobinCharacter robin;
+   
 
     Model doorFrame;
     Model doorLeaf;
@@ -123,6 +125,7 @@ public:
         : room(RESOURCES_DIR "models/main_room/room.obj"),
           wheelchair(RESOURCES_DIR "models/wheelchair/source/wheelchair_old.fbx"),
           theRoom(RESOURCES_DIR "models/theroom/theRoom.obj"),
+          metalRack(RESOURCES_DIR "models/metal_rack/source/worn_metal_rack.fbx"),
           crowbar(RESOURCES_DIR "models/crowbar/source/Crowbar.FBX"),// crowbar initilaizer
           blood(RESOURCES_DIR "models/blood/source/sangre.fbx"), // 3ashan yetresm before robin
           robin(RESOURCES_DIR "models/robin/source/Dying.fbx"), //robin iniitalizer
@@ -393,6 +396,25 @@ void Draw(Shader& shader, bool cutawayView = false, bool horrorOn = false, float
                 theRoom.meshes[0].Draw(shader);   // ceiling
             theRoom.meshes[1].Draw(shader);   // walls + floor
             theRoom.meshes[3].Draw(shader);   // light + cable
+
+                        // Metal rack in the left corner of Room 2
+            glm::mat4 rackTransform(1.0f);
+
+            // Position it in the far-left corner
+            rackTransform = glm::translate(
+                rackTransform,
+                glm::vec3(-4.7f, 0.0f, 5.9f)
+            );
+
+            // Convert Z-up to Y-up
+            rackTransform = glm::rotate(
+                rackTransform,
+                glm::radians(-90.0f),
+                glm::vec3(1.0f, 0.0f, 0.0f)
+            );
+
+            shader.setMat4("model", rackTransform);
+            metalRack.Draw(shader);
             // chair stays normal size in the middle
  // the chair turns slowly during horror
             glm::mat4 chairTransform(1.0f);
