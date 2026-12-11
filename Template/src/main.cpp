@@ -709,9 +709,13 @@ lightKeyWasDown = lightKeyDown;
         }
 
         // gate
-        if (eKeyDown && !eKeyWasDown && currentScene == 1 && scene1.IsNearGate(playerPosition, playerYaw))
+               if (eKeyDown && !eKeyWasDown && currentScene == 1 && scene1.IsNearGate(playerPosition, playerYaw))
+        {
+            const bool gateWasMoving = scene1.IsGateShotPlaying();
             scene1.PressGate(playerPosition);
-
+            if (!gateWasMoving && scene1.IsGateShotPlaying())
+                audioManager.PlayEffect(RESOURCES_DIR "audio/door.mp3");
+        }
         // trashcan
         if (eKeyDown && !eKeyWasDown && currentScene == 1 && scene1.IsNearTrash(playerPosition, playerYaw))
         {
@@ -779,6 +783,7 @@ lightKeyWasDown = lightKeyDown;
         // Outside the cinematic, preserve Batman's normal walk/idle behaviour.
         // During the cinematic, movement input is locked so this remains false.
         animator.Update(deltaTime, isActuallyMoving);
+        audioManager.UpdateWalking(isActuallyMoving, RESOURCES_DIR "audio/walking.mp3");
 
         if (joker.IsValid())
         {
