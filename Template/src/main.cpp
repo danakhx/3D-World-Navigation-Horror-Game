@@ -410,6 +410,8 @@ int main()
     float horrorTime = 0.0f;
     bool room2CrowbarAudioStarted = false;
 
+    float doorSoundTimer= 0.0f;
+
 
     // Room 2 crowbar cinematic camera.
     int room2CrowbarCameraPhase = 0;
@@ -690,25 +692,55 @@ lightKeyWasDown = lightKeyDown;
         }
 
         const bool eKeyDown = glfwGetKey(window, GLFW_KEY_E) == GLFW_PRESS;
+              // outside door switch
         if (eKeyDown && !eKeyWasDown && currentScene == 1 && scene1.isNearSwitch(playerPosition, playerYaw))
+        {
+            if (!scene1.IsSwitchShotPlaying() && !scene1.IsDoorOpen())
+                doorSoundTimer = 1.2f;      // same as doorDelay in scene.h
             scene1.PressSwitch();
+        }
 
+        // cat
         if (eKeyDown && !eKeyWasDown && currentScene == 1 && scene1.IsNearCat(playerPosition, playerYaw))
+        {
+            if (!scene1.IsCatPlaying())
+                audioManager.PlayEffect(RESOURCES_DIR "audio/meow.mp3");
             scene1.PressCat();
+        }
 
+        // gate
         if (eKeyDown && !eKeyWasDown && currentScene == 1 && scene1.IsNearGate(playerPosition, playerYaw))
             scene1.PressGate(playerPosition);
 
+        // trashcan
         if (eKeyDown && !eKeyWasDown && currentScene == 1 && scene1.IsNearTrash(playerPosition, playerYaw))
+        {
+            if (!scene1.IsTrashPlaying())
+                audioManager.PlayEffect(RESOURCES_DIR "audio/door.mp3");
             scene1.PressTrash();
+        }
 
+        // room doors inside
         if (eKeyDown && !eKeyWasDown && currentScene == 2 && layingPoseCameraPhase == 0)
+        {
+            const bool doorWasMoving = scene2.IsDoorShotPlaying();
             scene2.PressE(playerPosition, playerYaw);
+            if (!doorWasMoving && scene2.IsDoorShotPlaying())
+                audioManager.PlayEffect(RESOURCES_DIR "audio/door.mp3");
+        }
 
         eKeyWasDown = eKeyDown;
 
         scene1.Update(deltaTime, playerPosition);
         scene2.Update(deltaTime);
+
+        // outside door sound, once the door starts moving
+        if (doorSoundTimer > 0.0f)
+        {
+            doorSoundTimer -= deltaTime;
+            if (doorSoundTimer <= 0.0f)
+                audioManager.PlayEffect(RESOURCES_DIR "audio/door.mp3");
+        }
 
         if (currentScene == 1 && scene1.IsInside(playerPosition))
         {
@@ -740,6 +772,8 @@ lightKeyWasDown = lightKeyDown;
             playerYaw = 0.0f;      // face forward
             cameraYaw = 0.0f;      // camera behind him
         }
+        if (currentScene != previousPresetScene)
+            audioManager.PlayEffect(RESOURCES_DIR "audio/sparkle.mp3");
         tKeyWasDown = tKeyDown;
 
         // Outside the cinematic, preserve Batman's normal walk/idle behaviour.

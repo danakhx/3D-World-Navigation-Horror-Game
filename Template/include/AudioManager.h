@@ -174,6 +174,16 @@ public:
         followupStarted = false;
     }
 
+    // short sound that plays once
+    void PlayEffect(const std::string& filePath)
+    {
+        if (!initialized)
+            return;
+
+        if (ma_engine_play_sound(&engine, filePath.c_str(), nullptr) != MA_SUCCESS)
+            std::cerr << "[AUDIO] Could not play: " << filePath << std::endl;
+    }
+
     void StopAll()
     {
         StopDialogue();
