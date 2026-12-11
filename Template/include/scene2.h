@@ -25,6 +25,7 @@ class Scene2
 {
 private:
     Model room;             // room 1
+    Model wheelchair;  //ashan haythat fe room 1
     Model theRoom;          // room 2
     Model crowbar;     // crowbar object
     Model blood; ///blod bas taht robin
@@ -109,6 +110,7 @@ public:
 
     Scene2()
         : room(RESOURCES_DIR "models/main_room/room.obj"),
+          wheelchair(RESOURCES_DIR "models/wheelchair/source/wheelchair_old.fbx"),
           theRoom(RESOURCES_DIR "models/theroom/theRoom.obj"),
           crowbar(RESOURCES_DIR "models/crowbar/source/Crowbar.FBX"),// crowbar initilaizer
           blood(RESOURCES_DIR "models/blood/source/sangre.fbx"), // 3ashan yetresm before robin
@@ -279,6 +281,35 @@ void Draw(Shader& shader, bool cutawayView = false, bool horrorOn = false, float
                     continue;
                 room.meshes[i].Draw(shader);
             }
+
+              //est3mlt hena ellmafrood refernce dimensions el bab          // Wheelchair in Room 1
+            glm::mat4 wheelchairTransform(1.0f);
+
+            // Position
+            wheelchairTransform = glm::translate(
+                wheelchairTransform,
+                glm::vec3(3.91f, 0.009f, -1.2f)
+            );
+
+            // Convert the model from Z-up to Y-up
+            wheelchairTransform = glm::rotate(
+                wheelchairTransform,
+                glm::radians(-90.0f),
+                glm::vec3(1.0f, 0.0f, 0.0f)
+            );
+
+            // Increase its size
+            wheelchairTransform = glm::scale(
+                wheelchairTransform,
+                glm::vec3(0.015f)
+            );
+
+            shader.setMat4("model", wheelchairTransform);
+            wheelchair.Draw(shader);
+
+            shader.setMat4("model", glm::mat4(1.0f));
+
+           
             props.Draw(shader, horrorOn, horrorTime);
     }
         else
