@@ -26,6 +26,7 @@ class Scene2
 private:
     Model room;             // room 1
     Model wheelchair;  //ashan haythat fe room 1
+    float wheelchairAnimationTime = -1.0f; //-1 ma3na eno not working
     Model theRoom;          // room 2
     Model crowbar;     // crowbar object
     Model blood; ///blod bas taht robin
@@ -62,7 +63,17 @@ private:
     bool IsWalkable(const glm::vec3& p) const
     {
         if (currentRoom == 1)
-            return (IsIn(p, mainPart) || IsIn(p, sidePart))&& !props.Blocks(p);
+        {
+            // Invisible collision area around the wheelchair
+            bool hitsWheelchair =
+                p.x >= 3.31f && p.x <= 4.51f &&
+                p.z >= -1.98f && p.z <= -0.42f;
+
+            return (IsIn(p, mainPart) || IsIn(p, sidePart))
+                && !props.Blocks(p)
+                && !hitsWheelchair;
+        }
+
         return IsIn(p, room2Area) && !IsIn(p, chairArea);
     }
 
@@ -189,8 +200,42 @@ public:
     // E to open/close the door of the room batman is in
     void PressE(const glm::vec3& playerPos, float playerYaw)
     {
-        if (doorShotPlaying || !IsNearDoor(playerPos, playerYaw))
+        if (doorShotPlaying)
             return;
+
+        // Check whether Batman is interacting with the wheelchair
+        if (currentRoom == 1 && wheelchairAnimationTime < 0.0f)
+        {
+            glm::vec3 toChair =
+                glm::vec3(3.91f, 0.0f, -1.2f) - playerPos;
+
+            toChair.y = 0.0f;
+
+            float distance = glm::length(toChair);
+
+            glm::mat4 facingRotation = glm::rotate(
+                glm::mat4(1.0f),
+                playerYaw,
+                glm::vec3(0.0f, 1.0f, 0.0f)
+            );
+
+            glm::vec3 forward = glm::vec3(
+                facingRotation * glm::vec4(0.0f, 0.0f, 1.0f, 0.0f)
+            );
+
+            if (distance <= 2.5f && distance > 0.001f &&
+                glm::dot(forward, toChair / distance) >=
+                glm::cos(glm::radians(45.0f)))
+            {
+                wheelchairAnimationTime = 0.0f;
+                return;
+            }
+        }
+
+        // Existing door interaction
+        if (!IsNearDoor(playerPos, playerYaw))
+            return;
+
         CurrentDoor().open = !CurrentDoor().open;
         doorShotPlaying = true;
         doorShotTimer = 0.0f;
@@ -218,6 +263,14 @@ public:
     {
         props.Update(dt);
 
+         if (wheelchairAnimationTime >= 0.0f)
+        {
+            wheelchairAnimationTime += dt;
+
+            if (wheelchairAnimationTime >= 2.0f)
+                wheelchairAnimationTime = -1.0f;
+        }
+
         if (doorShotPlaying)
         {   doorShotTimer += dt;
             if (doorShotTimer >= doorShotTime)
@@ -229,6 +282,7 @@ public:
             const float target = door->open ? 90.0f : 0.0f;
             door->angle += std::clamp(target - door->angle, -step, step);
         }
+
     }
 
     // walking into an open door makes u appear in front of the other room's door
@@ -283,25 +337,43 @@ void Draw(Shader& shader, bool cutawayView = false, bool horrorOn = false, float
             }
 
               //est3mlt hena ellmafrood refernce dimensions el bab          // Wheelchair in Room 1
+                        // Wheelchair in Room 1
             glm::mat4 wheelchairTransform(1.0f);
 
-            // Position
+            // Position in the room
             wheelchairTransform = glm::translate(
                 wheelchairTransform,
-                glm::vec3(3.91f, 0.009f, -1.2f)
+                glm::vec3(3.91f, 0.0f, -1.2f)
             );
 
-            // Convert the model from Z-up to Y-up
+            // Convert Z-up to Y-up
             wheelchairTransform = glm::rotate(
                 wheelchairTransform,
                 glm::radians(-90.0f),
                 glm::vec3(1.0f, 0.0f, 0.0f)
             );
 
-            // Increase its size
+            // Calculate animation size
+            float scaleMultiplier = 1.0f;
+
+            if (wheelchairAnimationTime >= 0.0f)
+            {
+                float progress = wheelchairAnimationTime / 2.0f;
+
+                scaleMultiplier =
+                    1.0f + 0.8f * 4.0f * progress * (1.0f - progress);
+            }
+
+            // Apply original scale and animation
             wheelchairTransform = glm::scale(
                 wheelchairTransform,
-                glm::vec3(0.015f)
+                glm::vec3(0.015f * scaleMultiplier)
+            );
+
+            // Recenter the imported model around its bottom
+            wheelchairTransform = glm::translate(
+                wheelchairTransform,
+                glm::vec3(-0.2006f, -0.9154f, 0.566107f)
             );
 
             shader.setMat4("model", wheelchairTransform);
