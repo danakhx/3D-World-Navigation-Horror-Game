@@ -365,8 +365,20 @@ public:
         }
 
         // el candle
-        const glm::mat4 candlePlace = Place(candlePos, candleYaw) * glm::scale(glm::mat4(1.0f), glm::vec3(candleScale));
-        shader.setMat4("model", candlePlace);
+glm::mat4 candlePlace =
+    Place(candlePos, candleYaw) *
+    glm::scale(glm::mat4(1.0f), glm::vec3(candleScale));
+//horror effect
+if (horrorOn)
+{
+    float rise = std::min(horrorTime / 2.0f, 1.0f);
+    float height = rise * (0.35f + 0.08f * std::sin(horrorTime * 2.0f));
+
+    candlePlace = glm::translate(
+        glm::mat4(1.0f),
+        glm::vec3(0.0f, height, 0.0f)
+    ) * candlePlace;
+}        shader.setMat4("model", candlePlace);
         candleWax->Draw(shader);
         int frame = 0;
         if (playCandle && kCandleFrames > 1)

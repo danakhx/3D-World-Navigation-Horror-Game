@@ -496,7 +496,7 @@ int main()
         // Clamp unusually long frames to avoid a large movement jump after a pause.
         const float deltaTime = std::clamp(currentFrame - previousFrame, 0.0f, 0.05f);
         previousFrame = currentFrame;
-
+// light different intensities ben
         bool lightKeyDown = glfwGetKey(window, GLFW_KEY_L) == GLFW_PRESS;
 
 if (lightKeyDown && !lightKeyWasDown)
@@ -511,7 +511,7 @@ if (lightKeyDown && !lightKeyWasDown)
 
 lightKeyWasDown = lightKeyDown;
 
-        // H toggles all horror effects (joker is the best btw)
+        // H toggles all horror effects (joker is the best btw) ben
         bool horrorKeyDown = glfwGetKey(window, GLFW_KEY_H) == GLFW_PRESS;
 
         if (horrorKeyDown && !horrorKeyWasDown)
@@ -1028,7 +1028,7 @@ lightKeyWasDown = lightKeyDown;
             if (currentScene == 2)
                 cameraPosition = scene2.ClampCamera(cameraPosition);
         }
-         // ana henaaaa: camera shake
+         // ana henaaaa: camera shake ben 
         if (horrorOn)
         {
             glm::vec3 shake(
@@ -1415,7 +1415,7 @@ lightKeyWasDown = lightKeyDown;
         shader.setMat4("projection", projection);
         shader.setVec3("cameraPosition", cameraPosition);
 
-        // moonlight meowwwwwww
+        // moonlight ben meowwwwwww
 shader.setVec3("moonDirection", glm::vec3(0.35f, -0.85f, -0.45f));
 shader.setVec3("moonAmbient", glm::vec3(0.12f, 0.14f, 0.18f));
 shader.setVec3("moonColor", glm::vec3(0.25f, 0.30f, 0.40f));
@@ -1447,7 +1447,7 @@ shader.setMat4("view", view);
 
 
 
-// spotlight
+// spotlight ben
 glm::vec3 spotPosition;
 glm::vec3 spotTarget;
 
@@ -1482,7 +1482,7 @@ shader.setFloat("spotOuter", std::cos(glm::radians(28.0f)));
                     std::sin(horrorTime * 17.0f) *
                     std::sin(horrorTime * 6.0f));
         }
-
+// ben
         shader.setFloat("lightIntensity", lightIntensity * horrorFlicker);
         //STREET LIGHTS LIGHTING WILL BE HERE !!!
         if (currentScene == 1)
@@ -1516,7 +1516,8 @@ shader.setFloat("spotOuter", std::cos(glm::radians(28.0f)));
             }
         }
         else
-        {
+        //ben cancle and ceiling lamp in room 1 and 2
+        { 
             shader.setInt("numPointLights", 1);
             glm::vec3 lampPosition;
             if (scene2.currentRoom == 1)
