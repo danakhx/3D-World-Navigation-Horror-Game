@@ -39,6 +39,8 @@ private:
     std::unique_ptr<Model> fridgeDoor;
     std::unique_ptr<Model> plant;
     std::unique_ptr<Model> shelf;
+    std::unique_ptr<Model> clock;
+
     MovingPart flashlightButton;
     std::vector<MovingPart> drawers;
     std::vector<std::unique_ptr<Model>> flames;   // one model per flame frame
@@ -57,8 +59,8 @@ private:
     float candleScale = 2.0f;          // 1 = original size (20 cm tall)
 
     // flashlight: lying on the floor in front of the table, lens pointing into the room
-    glm::vec3 flashlightPos = glm::vec3(0.95f, 0.0f, 3.0f);
-    float flashlightYaw = 150.0f;      // which way the beam points (0 = +X, 90 = -Z, 180 = -X)
+    glm::vec3 flashlightPos = glm::vec3(-4.44f, 0.0f, 0.75f);
+    float flashlightYaw = 15.0f;      // directoin the beam points towards
     float flashlightScale = 2.0f;      // 1 = original size (28 cm long)
 
     // flashlight beam (spotlight)
@@ -79,6 +81,9 @@ private:
     float plantYaw = 0.0f;
     glm::vec3 shelfPos = glm::vec3(2.02f, 0.0f, -4.80f);
     float shelfYaw = 180.0f;
+    glm::vec3 clockPos = glm::vec3(-4.77f, 1.9f, 1.35f);
+    float clockYaw = 270.0f;
+    float clockSize = 0.6f;
 
     // el interactions
     float interactReach = 2.0f;
@@ -91,7 +96,7 @@ private:
 public:
     bool playTable = false;             // keda el drawer mesh hayefta7 lewa7do
     bool playCandle = true;            // flames sha8ala
-    bool flashlightOn = true;          // lens glows and the beam shines
+    bool flashlightOn = false;          // lens glows and the beam shines
     bool beamFlicker = true;           // the beam dips now and then, like a weak battery
 
 private:
@@ -137,7 +142,7 @@ private:
         if (shot == DeskShot)
             return kTableAnimSeconds + 1.0f;
         if (shot == FlashlightShot)
-            return 3.6f;
+            return 1.6f;
         return 0.0f;
     }
 
@@ -171,17 +176,17 @@ private:
 
     bool FlashlightLit() const
     {
-        if (!flashlightOn)
-            return false;
-        return !(shot == FlashlightShot && shotTimer >= 0.57f && shotTimer < 1.73f);
+        if (shot == FlashlightShot && shotTimer >= 0.57f)
+            return !flashlightOn;
+        return flashlightOn;
     }
 
     glm::vec3 FlashlightColor() const
     {
-        if (shot == FlashlightShot && shotTimer >= 1.73f)
+        if (shot == FlashlightShot && shotTimer >= 0.57f)
         {
-            const float f = std::min((shotTimer - 1.73f) / 1.5f, 1.0f);
-            return glm::mix(glm::vec3(3.0f, 0.15f, 0.1f), beamColor, f);
+            const float f = std::min((shotTimer - 0.57f) / 1.5f, 1.0f);
+            return glm::mix(beamColor, beamColor, f);
         }
         return beamColor;
     }
@@ -231,6 +236,7 @@ public:
         fridgeDoor = Load("models/fridge/fridge_door.obj");
         plant = Load("models/plant/plant.obj");
         shelf = Load("models/shelf/shelf.obj");
+        clock = Load("models/clock/source/Saat.fbx");
 
         for (int i = 0; i < kCandleFrames; ++i)
         {
@@ -254,6 +260,8 @@ public:
             shotTimer += dt;
             if (shotTimer >= ShotLength())
             {
+                if (shot == FlashlightShot)
+                    flashlightOn = !flashlightOn;
                 shot = NoShot;
                 shotTimer = 0.0f;
             }
@@ -310,9 +318,10 @@ public:
         }
         else
         {
-            shotPosition = flashlightPos + glm::vec3(-0.45f, 0.75f, 0.85f);
-            shotTarget = flashlightPos + glm::vec3(-0.3f, 0.05f, -0.15f);
+            shotPosition = flashlightPos + glm::vec3(0.35f, 0.75f, -0.65f);
+            shotTarget = flashlightPos + glm::vec3(-0.15f, 0.05f, -0.1f);
         }
+
         const float blend = ShotBlend();
         cameraPosition = glm::mix(cameraPosition, shotPosition, blend);
         cameraTarget = glm::mix(cameraTarget, shotTarget, blend);
@@ -376,7 +385,9 @@ public:
             flashPlace = glm::translate(glm::mat4(1.0f), glm::vec3(0.0f, 0.12f + std::sin(horrorTime * 1.5f) * 0.06f, 0.0f)) * flashPlace;
         shader.setMat4("model", flashPlace);
         flashlightBody->Draw(shader);
-        const float buttonTicks = (shot == FlashlightShot) ? shotTimer * kTicksPerSecond : 0.0f;          // frame 17 = button held down
+                float buttonTicks = 0.0f;
+        if (shot == FlashlightShot)
+                        buttonTicks = std::min(shotTimer * kTicksPerSecond, 35.0f);        
         shader.setMat4("model", flashPlace * Sample(flashlightButton.samples, flashlightButton.count, buttonTicks));
         flashlightButton.model->Draw(shader);
                 if (FlashlightLit())
@@ -399,6 +410,17 @@ public:
         plant->Draw(shader);
         shader.setMat4("model", Place(shelfPos, shelfYaw));
         shelf->Draw(shader);
+        
+        const float clockScale = clockSize / 84.47f;
+        const glm::mat4 clockPlace = glm::scale(Place(clockPos, clockYaw), glm::vec3(clockScale));
+        const float minuteAngle = horrorOn ? -time * 720.0f : -(time * 6.0f);
+        const float hourAngle = minuteAngle / 12.0f;
+        shader.setMat4("model", clockPlace);
+        clock->meshes[1].Draw(shader);
+        shader.setMat4("model", glm::rotate(clockPlace, glm::radians(hourAngle), glm::vec3(0.0f, 0.0f, 1.0f)));
+        clock->meshes[0].Draw(shader);
+        shader.setMat4("model", glm::rotate(clockPlace, glm::radians(minuteAngle), glm::vec3(0.0f, 0.0f, 1.0f)));
+        clock->meshes[2].Draw(shader);
     }
 
     // true if the point is inside the table (used by Scene2::IsWalkable)
