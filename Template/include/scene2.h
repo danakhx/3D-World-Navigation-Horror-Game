@@ -424,8 +424,18 @@ void Draw(Shader& shader, bool cutawayView = false, bool horrorOn = false, float
             shader.setMat4("model", rackTransform);
             metalRack.Draw(shader);
             // chair stays normal size in the middle
- // the chair turns slowly during horror
+ // the chair turns slowly during horror ben 
             glm::mat4 chairTransform(1.0f);
+            if (horrorOn)
+{
+    float rise = std::min(horrorTime / 2.0f, 1.0f);
+    float height = rise * (0.45f + 0.10f * std::sin(horrorTime * 1.5f));
+
+    chairTransform = glm::translate(
+        chairTransform,
+        glm::vec3(0.0f, height, 0.0f)
+    );
+}
 
             // Animate the crowbar sliding away from the chair during horror.
 
