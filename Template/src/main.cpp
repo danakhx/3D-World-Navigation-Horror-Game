@@ -1397,7 +1397,7 @@ lightKeyWasDown = lightKeyDown;
         else
         {
             projection = glm::perspective(
-                renderFieldOfView, aspect, 0.05f, 100.0f
+                renderFieldOfView, aspect, 0.05f, 100.0f);
             
             
         }

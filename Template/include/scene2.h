@@ -206,6 +206,9 @@ public:
         if (doorShotPlaying)
             return;
 
+         if (currentRoom == 1 && props.PressE(playerPos, playerYaw))
+            return;
+
         // Check whether Batman is interacting with the wheelchair
         if (currentRoom == 1 && wheelchairAnimationTime < 0.0f)
         {
@@ -246,12 +249,17 @@ public:
 
     bool IsDoorShotPlaying() const
     {
-        return doorShotPlaying;
+        return doorShotPlaying || props.IsShotPlaying();
     }
 
     // camera slides in front of the door, watches it swing, then slides back to batman
     void DoorCamera(glm::vec3& cameraPosition, glm::vec3& cameraTarget) const
     {
+        if (props.IsShotPlaying())
+        {
+            props.ShotCamera(cameraPosition, cameraTarget);
+            return;
+        }
         const RoomDoor& door = CurrentDoor();
         const glm::vec3 shotPosition = door.position + FrontOf(door) * 2.4f + glm::vec3(0.0f, 1.2f, 0.0f);
         const glm::vec3 shotTarget = door.position + glm::vec3(0.0f, 1.0f, 0.0f);
