@@ -20,6 +20,11 @@ private:
     bool dialogueStarted = false;
     bool followupStarted = false;
 
+    
+    ma_sound walkingSound{};
+    bool walkingTried = false;
+    bool walkingLoaded = false;
+
 public:
     bool Initialize()
     {
@@ -174,7 +179,46 @@ public:
         followupStarted = false;
     }
 
-    void StopAll()
+    // short sound that plays once
+    void PlayEffect(const std::string& filePath)
+    {
+        if (!initialized)
+            return;
+
+        if (ma_engine_play_sound(&engine, filePath.c_str(), nullptr) != MA_SUCCESS)
+            std::cerr << "[AUDIO] Could not play: " << filePath << std::endl;
+    }
+
+    
+    // loops while batman walks, stops when he stops
+    void UpdateWalking(bool isWalking, const std::string& filePath)
+    {
+        if (!initialized)
+            return;
+
+        // load the sound the first time only
+        if (!walkingTried)
+        {
+            walkingTried = true;
+            walkingLoaded = ma_sound_init_from_file(&engine, filePath.c_str(), 0,
+                nullptr, nullptr, &walkingSound) == MA_SUCCESS;
+
+            if (walkingLoaded)
+                ma_sound_set_looping(&walkingSound, MA_TRUE);
+            else
+                std::cerr << "[AUDIO] Could not load: " << filePath << std::endl;
+        }
+
+        if (!walkingLoaded)
+            return;
+
+        if (isWalking && !ma_sound_is_playing(&walkingSound))
+            ma_sound_start(&walkingSound);
+        else if (!isWalking && ma_sound_is_playing(&walkingSound))
+            ma_sound_stop(&walkingSound);
+    }
+
+            void StopAll()
     {
         StopDialogue();
         StopFollowup();
@@ -186,6 +230,11 @@ public:
             return;
 
         StopAll();
+
+        if (walkingLoaded)
+            ma_sound_uninit(&walkingSound);
+        walkingLoaded = false;
+
         ma_engine_uninit(&engine);
         initialized = false;
 

@@ -3,7 +3,7 @@
 
 #ifndef SCENE2_H
 #define SCENE2_H
-
+#include "robin_character.h"
 #include <algorithm>
 #include <cmath>
 #include <glm/glm.hpp>
@@ -25,7 +25,15 @@ class Scene2
 {
 private:
     Model room;             // room 1
+    Model wheelchair;  //ashan haythat fe room 1
+    float wheelchairAnimationTime = -1.0f; //-1 ma3na eno not working
     Model theRoom;          // room 2
+    Model metalRack; //btban abl el crowbar
+    Model crowbar;     // crowbar object
+    Model blood; ///blod bas taht robin
+    RobinCharacter robin;
+   
+
     Model doorFrame;
     Model doorLeaf;
     Model doorway;          // black rectangle behind the door
@@ -57,7 +65,17 @@ private:
     bool IsWalkable(const glm::vec3& p) const
     {
         if (currentRoom == 1)
-            return (IsIn(p, mainPart) || IsIn(p, sidePart))&& !props.Blocks(p);
+        {
+            // Invisible collision area around the wheelchair
+            bool hitsWheelchair =
+                p.x >= 3.31f && p.x <= 4.51f &&
+                p.z >= -1.98f && p.z <= -0.42f;
+
+            return (IsIn(p, mainPart) || IsIn(p, sidePart))
+                && !props.Blocks(p)
+                && !hitsWheelchair;
+        }
+
         return IsIn(p, room2Area) && !IsIn(p, chairArea);
     }
 
@@ -105,7 +123,12 @@ public:
 
     Scene2()
         : room(RESOURCES_DIR "models/main_room/room.obj"),
+          wheelchair(RESOURCES_DIR "models/wheelchair/source/wheelchair_old.fbx"),
           theRoom(RESOURCES_DIR "models/theroom/theRoom.obj"),
+          metalRack(RESOURCES_DIR "models/metal_rack/source/worn_metal_rack.fbx"),
+          crowbar(RESOURCES_DIR "models/crowbar/source/Crowbar.FBX"),// crowbar initilaizer
+          blood(RESOURCES_DIR "models/blood/source/sangre.fbx"), // 3ashan yetresm before robin
+          robin(RESOURCES_DIR "models/robin/source/Dying.fbx"), //robin iniitalizer
           doorFrame(RESOURCES_DIR "models/roomdoor/door1_frame.obj"),
           doorLeaf(RESOURCES_DIR "models/roomdoor/door1_leaf.obj"),
           doorway(RESOURCES_DIR "models/doorway/doorway.obj"),
@@ -180,8 +203,42 @@ public:
     // E to open/close the door of the room batman is in
     void PressE(const glm::vec3& playerPos, float playerYaw)
     {
-        if (doorShotPlaying || !IsNearDoor(playerPos, playerYaw))
+        if (doorShotPlaying)
             return;
+
+        // Check whether Batman is interacting with the wheelchair
+        if (currentRoom == 1 && wheelchairAnimationTime < 0.0f)
+        {
+            glm::vec3 toChair =
+                glm::vec3(3.91f, 0.0f, -1.2f) - playerPos;
+
+            toChair.y = 0.0f;
+
+            float distance = glm::length(toChair);
+
+            glm::mat4 facingRotation = glm::rotate(
+                glm::mat4(1.0f),
+                playerYaw,
+                glm::vec3(0.0f, 1.0f, 0.0f)
+            );
+
+            glm::vec3 forward = glm::vec3(
+                facingRotation * glm::vec4(0.0f, 0.0f, 1.0f, 0.0f)
+            );
+
+            if (distance <= 2.5f && distance > 0.001f &&
+                glm::dot(forward, toChair / distance) >=
+                glm::cos(glm::radians(45.0f)))
+            {
+                wheelchairAnimationTime = 0.0f;
+                return;
+            }
+        }
+
+        // Existing door interaction
+        if (!IsNearDoor(playerPos, playerYaw))
+            return;
+
         CurrentDoor().open = !CurrentDoor().open;
         doorShotPlaying = true;
         doorShotTimer = 0.0f;
@@ -209,6 +266,14 @@ public:
     {
         props.Update(dt);
 
+         if (wheelchairAnimationTime >= 0.0f)
+        {
+            wheelchairAnimationTime += dt;
+
+            if (wheelchairAnimationTime >= 2.0f)
+                wheelchairAnimationTime = -1.0f;
+        }
+
         if (doorShotPlaying)
         {   doorShotTimer += dt;
             if (doorShotTimer >= doorShotTime)
@@ -220,6 +285,7 @@ public:
             const float target = door->open ? 90.0f : 0.0f;
             door->angle += std::clamp(target - door->angle, -step, step);
         }
+
     }
 
     // walking into an open door makes u appear in front of the other room's door
@@ -266,33 +332,219 @@ void Draw(Shader& shader, bool cutawayView = false, bool horrorOn = false, float
 
         if (currentRoom == 1)
         {
-            room.Draw(shader);
+           for (int i = 0; i < static_cast<int>(room.meshes.size()); i++)
+            {
+                if (cutawayView && i == 3)      // mesh 3 is the ceiling
+                    continue;
+                room.meshes[i].Draw(shader);
+            }
+
+              //est3mlt hena ellmafrood refernce dimensions el bab          // Wheelchair in Room 1
+                        // Wheelchair in Room 1
+            glm::mat4 wheelchairTransform(1.0f);
+
+            // Position in the room
+            wheelchairTransform = glm::translate(
+                wheelchairTransform,
+                glm::vec3(3.91f, 0.0f, -1.2f)
+            );
+
+            // Convert Z-up to Y-up
+            wheelchairTransform = glm::rotate(
+                wheelchairTransform,
+                glm::radians(-90.0f),
+                glm::vec3(1.0f, 0.0f, 0.0f)
+            );
+
+            // Calculate animation size
+            float scaleMultiplier = 1.0f;
+
+            if (wheelchairAnimationTime >= 0.0f)
+            {
+                float progress = wheelchairAnimationTime / 2.0f;
+
+                scaleMultiplier =
+                    1.0f + 0.8f * 4.0f * progress * (1.0f - progress);
+            }
+
+            // Apply original scale and animation
+            wheelchairTransform = glm::scale(
+                wheelchairTransform,
+                glm::vec3(0.015f * scaleMultiplier)
+            );
+
+            // Recenter the imported model around its bottom
+            wheelchairTransform = glm::translate(
+                wheelchairTransform,
+                glm::vec3(-0.2006f, -0.9154f, 0.566107f)
+            );
+
+            shader.setMat4("model", wheelchairTransform);
+            wheelchair.Draw(shader);
+
+            shader.setMat4("model", glm::mat4(1.0f));
+
+           
             props.Draw(shader, horrorOn, horrorTime);
     }
         else
         {
-            
+
             glm::mat4 roomScale = glm::scale(glm::mat4(1.0f), glm::vec3(2.4f, 1.0f, 2.4f));
             shader.setMat4("model", roomScale);
-            theRoom.meshes[0].Draw(shader);   // ceiling
+            if (!cutawayView)
+                theRoom.meshes[0].Draw(shader);   // ceiling
             theRoom.meshes[1].Draw(shader);   // walls + floor
             theRoom.meshes[3].Draw(shader);   // light + cable
+
+                        // Metal rack in the left corner of Room 2
+            glm::mat4 rackTransform(1.0f);
+
+            // Position it in the far-left corner
+            rackTransform = glm::translate(
+                rackTransform,
+                glm::vec3(-4.7f, 0.0f, 5.9f)
+            );
+
+            // Convert Z-up to Y-up
+            rackTransform = glm::rotate(
+                rackTransform,
+                glm::radians(-90.0f),
+                glm::vec3(1.0f, 0.0f, 0.0f)
+            );
+
+            shader.setMat4("model", rackTransform);
+            metalRack.Draw(shader);
             // chair stays normal size in the middle
  // the chair turns slowly during horror
             glm::mat4 chairTransform(1.0f);
 
+            // Animate the crowbar sliding away from the chair during horror.
+
+            const glm::vec3 crowbarStart(0.95f, 0.032f, 1.1f);
+            const glm::vec3 crowbarEnd(2.1f, 0.032f, 2.55f);
+
+            float moveProgress = 0.0f;
+
             if (horrorOn)
             {
-                float turn = std::sin(horrorTime * 1.2f) * 10.0f;
-                chairTransform = glm::rotate(
-                    chairTransform,
-                    glm::radians(turn),
-                    glm::vec3(0.0f, 1.0f, 0.0f)
+                // Wait 1 second, then move over 3 seconds.
+                moveProgress = std::clamp(
+                    (horrorTime - 1.0f) / 3.0f,
+                    0.0f,
+                    1.0f
                 );
+
+                // Smooth the beginning and ending of the movement.
+                moveProgress = moveProgress * moveProgress *
+                    (3.0f - 2.0f * moveProgress);
             }
 
-            shader.setMat4("model", chairTransform);            
-            theRoom.meshes[2].Draw(shader);   // chair
+            // Move the crowbar between its starting and ending positions.
+            glm::vec3 crowbarPosition = glm::mix(
+                crowbarStart,
+                crowbarEnd,
+                moveProgress
+            );
+
+            glm::mat4 crowbarTransform(1.0f);
+
+            crowbarTransform = glm::translate(
+                crowbarTransform,
+                crowbarPosition
+            );
+
+            // Slightly turn the crowbar as it moves.
+            crowbarTransform = glm::rotate(
+                crowbarTransform,
+                glm::radians(12.0f * moveProgress),
+                glm::vec3(0.0f, 1.0f, 0.0f)
+            );
+
+            // Keep it lying horizontally on the floor.
+            crowbarTransform = glm::rotate(
+                crowbarTransform,
+                glm::radians(90.0f),
+                glm::vec3(0.0f, 0.0f, 1.0f)
+            );
+
+            // Keep its imported scale.
+            crowbarTransform = glm::scale(
+                crowbarTransform,
+                glm::vec3(0.001f)
+            );
+
+        shader.setMat4("model", crowbarTransform);
+        crowbar.Draw(shader);
+
+        shader.setMat4("model", chairTransform);
+        theRoom.meshes[2].Draw(shader);   // chair
+
+        if (horrorOn)
+        {
+            using namespace glm;
+
+            // Blood grows over 3 seconds.
+            float progress = std::clamp(
+                horrorTime / 3.0f,
+                0.0f,
+                1.0f
+            );
+
+            // Smooth growth rather than a sudden linear expansion.
+            progress = progress * progress * (3.0f - 2.0f * progress);
+
+            // Start small, then reach the final size.
+            float growth = 0.06f + 0.94f * progress;
+
+            if (blood.hasBounds)
+            {
+                vec3 bloodMin = blood.boundsMin;
+                vec3 bloodMax = blood.boundsMax;
+                vec3 bloodCenter = (bloodMin + bloodMax) * 0.5f;
+                vec3 bloodDimensions = bloodMax - bloodMin;
+
+                if (bloodDimensions.x > 0.0001f &&
+                    bloodDimensions.z > 0.0001f)
+                {
+                    // Final blood footprint: 1.65 wide and 0.82 deep.
+                    // These are initial values we can fine-tune after testing.
+                    vec3 bloodScale(
+                        (1.75f / bloodDimensions.x) * growth,
+                        0.00005f,
+                        (0.87f / bloodDimensions.z) * growth
+                    );
+
+                    mat4 bloodTransform(1.0f);
+
+                    // Place the pool beneath Robin, slightly above the floor.
+                    bloodTransform = translate(
+                        bloodTransform,
+                        vec3(3.0f, 0.004f, 3.0f)
+                    );
+
+                    bloodTransform = scale(
+                        bloodTransform,
+                        bloodScale
+                    );
+
+                    // Center the pool and place its lowest point on the floor.
+                    bloodTransform = translate(
+                        bloodTransform,
+                        vec3(-bloodCenter.x, -bloodMin.y, -bloodCenter.z)
+                    );
+
+                    shader.setBool("useSkinning", false);
+                    shader.setFloat("uvScale", 1.0f);
+                    shader.setMat4("model", bloodTransform);
+
+                    blood.Draw(shader);
+                }
+            }
+
+            // Robin appears at the same time as the blood.
+            robin.Draw(shader);
+        }
         }
         DrawDoor(shader, CurrentDoor());
     }
