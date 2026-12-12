@@ -25,6 +25,10 @@ private:
     bool walkingTried = false;
     bool walkingLoaded = false;
 
+    ma_sound musicSound{};
+    bool musicTried=false;
+    bool musicLoaded=false;
+
 public:
     bool Initialize()
     {
@@ -218,7 +222,38 @@ public:
             ma_sound_stop(&walkingSound);
     }
 
-            void StopAll()
+    // bg music loops while shouldPlay is true pauses when false
+    void UpdateMusic(bool shouldPlay, const std::string& filePath)
+    {
+        if (!initialized)
+            return;
+
+        // load the music the first time only
+        if (!musicTried)
+        {
+            musicTried = true;
+            musicLoaded = ma_sound_init_from_file(&engine, filePath.c_str(), 0,
+                nullptr, nullptr, &musicSound) == MA_SUCCESS;
+
+            if (musicLoaded)
+            {
+                ma_sound_set_looping(&musicSound, MA_TRUE);
+                ma_sound_set_volume(&musicSound, 0.4f);   // quieter than the other sounds
+            }
+            else
+                std::cerr << "[AUDIO] Could not load: " << filePath << std::endl;
+        }
+
+        if (!musicLoaded)
+            return;
+
+        if (shouldPlay && !ma_sound_is_playing(&musicSound))
+            ma_sound_start(&musicSound);
+        else if (!shouldPlay && ma_sound_is_playing(&musicSound))
+            ma_sound_stop(&musicSound);
+    }
+
+    void StopAll()
     {
         StopDialogue();
         StopFollowup();
@@ -234,6 +269,10 @@ public:
         if (walkingLoaded)
             ma_sound_uninit(&walkingSound);
         walkingLoaded = false;
+
+        if (musicLoaded)
+            ma_sound_uninit(&musicSound);
+        musicLoaded = false;
 
         ma_engine_uninit(&engine);
         initialized = false;

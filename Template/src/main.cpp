@@ -785,6 +785,8 @@ lightKeyWasDown = lightKeyDown;
         animator.Update(deltaTime, isActuallyMoving);
         audioManager.UpdateWalking(isActuallyMoving, RESOURCES_DIR "audio/walking.mp3");
 
+        audioManager.UpdateMusic(!horrorOn, RESOURCES_DIR "audio/music.mp3");
+
         if (joker.IsValid())
         {
             const auto& jokerMatrices = joker.GetBoneMatrices();
