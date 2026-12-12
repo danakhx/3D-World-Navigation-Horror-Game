@@ -27,16 +27,18 @@
 
 #include "mesh.h"
 #include "shader.h"
-
-struct BoneInfo
+ //defin structs that our model uses
+struct BoneInfo //struct that will store our bones info
 {
-    glm::mat4 offset{1.0f};
+    glm::mat4 offset{1.0f}; //hena est3mlna matrices ashan n3raf aslan napply transforming el matrices of el bone
+    // ahsan 1. ashan yoba identity matrix ydrab el arkam feha mara wahda w badal ma yoba uninitialed ehstatattatata
 };
 
 struct SkeletonNode
 {
     std::string name;
-    glm::mat4 localTransform{1.0f};
+    glm::mat4 localTransform{1.0f};// howa hena kan lazem matrix asl our approach is to have the bones yetharako in relative to its 
+    //parent fel hierarchy mashy 
     std::vector<SkeletonNode> children;
 };
 
